@@ -154,10 +154,11 @@ export function validate(
 }
 
 // The default toPublicUser: what gets signed is held and readable by the
-// client, so the access token and the raw payload never leave the server,
-// and `provider` rides in the credential itself for ctx.auth instead.
-const publicProfile = ({ id, email, name, avatar }: AuthProfile) => ({
+// client, so the access token and the raw payload never leave the server.
+// `provider` tells apart two providers' users that share an id.
+const publicProfile = ({ id, provider, email, name, avatar }: AuthProfile) => ({
   id,
+  provider,
   email,
   name,
   avatar,

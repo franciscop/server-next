@@ -2,6 +2,7 @@ import parseAuth from "../auth/parse";
 import Bucket from "../body/bucket";
 import createLogger from "./logger";
 import { resolveSecrets } from "./secrets";
+import { resolveCache } from "../http/cache";
 import { resolveCors } from "../http/cors";
 import { resolveSecurity } from "../http/security";
 import { resolveUploads } from "../body/upload";
@@ -122,6 +123,8 @@ export default function config(options: Options, platform: Platform): Settings {
     onResponse: options.onResponse,
   };
   checkAuthSecret(settings, platform.production);
+  // Resolved per request, but checked now so a typo fails at startup
+  resolveCache(settings.cache);
   logSummary(settings, options);
   return settings;
 }

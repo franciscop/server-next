@@ -129,6 +129,17 @@ describe("cache as a literal header", () => {
     expect(res.headers.get("cache-control")).toBe("private, max-age=300");
   });
 
+  it("throws on a duration typo instead of sending it", () => {
+    expect(() => cache("1 wek")).toThrow('Invalid `cache`: "1 wek"');
+  });
+
+  it("throws on a duration typo at startup", () => {
+    expect(() => server({ cache: "1 wek" })).toThrow("Invalid `cache`");
+    expect(() => server().get("/", { cache: "2 hous" }, () => "hi")).toThrow(
+      "Invalid `cache`",
+    );
+  });
+
   it("takes a literal string as the route option too", async () => {
     const res = await server()
       .get("/", { cache: "public, max-age=31536000, immutable" }, () => "hi")

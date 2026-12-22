@@ -210,8 +210,9 @@ function resolveCache(value) {
   if (typeof value === "number") return `public, max-age=${Math.round(value)}`;
   if (typeof value !== "string") return null;
   const ms = parse(value);
-  if (ms === null) return value.trim() || null;
-  return `public, max-age=${Math.round(ms / 1e3)}`;
+  if (ms !== null) return `public, max-age=${Math.round(ms / 1e3)}`;
+  if (/^\s*\d/.test(value)) throw new Error(`Invalid \`cache\`: "${value}"`);
+  return value.trim() || null;
 }
 async function applyCache(out, ctx) {
   if (ctx.method !== "get" && ctx.method !== "head" || out.status !== 200) {
@@ -872,6 +873,7 @@ var Router = class _Router {
       options = rest.shift();
     }
     checkParserConflict(options, this.settings?.parser);
+    resolveCache(options.cache);
     if (options.uploads !== void 0) {
       options.uploads = resolveUploads(options.uploads);
     }
@@ -1088,8 +1090,9 @@ function validate(strategy, expires, config2) {
     );
   }
 }
-var publicProfile = ({ id, email, name, avatar }) => ({
+var publicProfile = ({ id, provider, email, name, avatar }) => ({
   id,
+  provider,
   email,
   name,
   avatar
@@ -2168,6 +2171,7 @@ function config(options, platform) {
     onResponse: options.onResponse
   };
   checkAuthSecret(settings, platform.production);
+  resolveCache(settings.cache);
   logSummary(settings, options);
   return settings;
 }

@@ -721,14 +721,14 @@ export declare class Server<C extends ContextTypes = {}> extends Router<C> {
         | boolean
         | ArrayBuffer
         | Blob
-        | {
-            [key: string]: SerializableValue | undefined;
-          }
-        | SerializableValue[]
         | ReadableStream<any>
         | ArrayBufferView<ArrayBuffer>
         | FormData
         | URLSearchParams
+        | {
+            [key: string]: SerializableValue | undefined;
+          }
+        | SerializableValue[]
         | null,
       options?: {
         headers?: HeadersInit | undefined;
@@ -754,14 +754,14 @@ export declare class Server<C extends ContextTypes = {}> extends Router<C> {
         | boolean
         | ArrayBuffer
         | Blob
-        | {
-            [key: string]: SerializableValue | undefined;
-          }
-        | SerializableValue[]
         | ReadableStream<any>
         | ArrayBufferView<ArrayBuffer>
         | FormData
         | URLSearchParams
+        | {
+            [key: string]: SerializableValue | undefined;
+          }
+        | SerializableValue[]
         | null,
       options?: {
         headers?: HeadersInit | undefined;
@@ -787,14 +787,14 @@ export declare class Server<C extends ContextTypes = {}> extends Router<C> {
         | boolean
         | ArrayBuffer
         | Blob
-        | {
-            [key: string]: SerializableValue | undefined;
-          }
-        | SerializableValue[]
         | ReadableStream<any>
         | ArrayBufferView<ArrayBuffer>
         | FormData
         | URLSearchParams
+        | {
+            [key: string]: SerializableValue | undefined;
+          }
+        | SerializableValue[]
         | null,
       options?: {
         headers?: HeadersInit | undefined;

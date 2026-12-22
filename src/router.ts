@@ -10,6 +10,7 @@ import type {
   StandardSchemaV1,
 } from "./types";
 import { resolveUploads } from "./body/upload";
+import { resolveCache } from "./http/cache";
 
 // Middleware spelled out structurally: comparing Middleware<A> to
 // Middleware<B> uses alias variance (invariant here), rejecting smaller slices
@@ -89,6 +90,7 @@ export class Router<C extends ContextTypes = {}> {
       options = rest.shift();
     }
     checkParserConflict(options, this.settings?.parser);
+    resolveCache(options.cache);
     // Resolved here (once, at boot) so ctx.options.uploads is always the
     // final `{ bucket, ...limits }` shape no matter where it came from
     if (options.uploads !== undefined) {

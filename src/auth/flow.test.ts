@@ -301,6 +301,7 @@ describe("the login callback", () => {
 
     expect(payload.user).toEqual({
       id: "583231",
+      provider: "github",
       email: "ada@x.com",
       name: "Ada Lovelace",
       avatar: "https://avatars.example/ada.png",
@@ -308,11 +309,11 @@ describe("the login callback", () => {
     // The token and the raw payload never leave the server
     expect(session).not.toContain("gho_SECRET");
     expect(session).not.toContain("Analytical");
-    // The provider rides alongside, for ctx.auth rather than ctx.user
+    // Also signed on its own, for ctx.auth
     expect(payload.provider).toBe("github");
   });
 
-  it("hands ctx.user the safe subset, and ctx.auth the provider", async () => {
+  it("hands ctx.user the safe subset, provider included", async () => {
     const app = server({ secrets: "s", auth: "cookie:github" }).get(
       "/whoami",
       (ctx) => ({ user: ctx.user, provider: ctx.auth?.provider }),
@@ -326,11 +327,11 @@ describe("the login callback", () => {
     ).json();
     expect(body.user).toEqual({
       id: "583231",
+      provider: "github",
       email: "ada@x.com",
       name: "Ada Lovelace",
       avatar: "https://avatars.example/ada.png",
     });
-    expect(body.user.provider).toBe(undefined);
     expect(body.provider).toBe("github");
   });
 
