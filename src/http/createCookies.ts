@@ -4,6 +4,7 @@ import { parse } from "../util/duration";
 export type Cookie = {
   value?: string | null;
   path?: string;
+  domain?: string;
   expires?: number | string | Date;
   maxAge?: number;
   httpOnly?: boolean;
@@ -48,10 +49,10 @@ function normalizeExpires(
   return undefined;
 }
 
-// The Set-Cookie that removes an auth cookie: Max-Age=0 on the root path and
-// HttpOnly, matching how the auth cookies are set.
-export const clearCookie = (name: string): string =>
-  `${name}=; Path=/; Max-Age=0; HttpOnly`;
+// The Set-Cookie that removes an auth cookie: Max-Age=0 on the root path,
+// HttpOnly and on the same domain, matching how the auth cookies are set.
+export const clearCookie = (name: string, domain?: string): string =>
+  `${name}=; Path=/; Max-Age=0; HttpOnly${domain ? `; Domain=${domain}` : ""}`;
 
 // A credential that can never verify again is cleared with the response.
 // Kept off the public Context via a WeakMap (same pattern as the body source),
@@ -69,12 +70,14 @@ export const toClear = (ctx: Context): string | undefined =>
 // Takes an object and returns a string with the proper cookie values
 export default function createCookies(key: string, val: Cookie): string {
   if (val.value === null) val.expires = EXPIRED;
-  const { value, path, expires, maxAge, httpOnly, secure, sameSite } = val;
+  const { value, path, domain, expires, maxAge, httpOnly, secure, sameSite } =
+    val;
 
   // Encoded on write, decoded on read (parseCookies), so a value can hold the
   // characters that would otherwise end it (';', ',', '=') or break the reader
   // (a literal '%'). `??` keeps falsy values like 0 and false.
   let str = `${key}=${encodeURIComponent(value ?? "")};Path=${path || "/"}`;
+  if (domain) str += `;Domain=${domain}`;
   if (typeof expires !== "undefined")
     str += `;Expires=${normalizeExpires(expires)}`;
   if (typeof maxAge === "number") str += `;Max-Age=${maxAge}`;

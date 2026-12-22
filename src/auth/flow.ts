@@ -83,8 +83,9 @@ const providerCode = (value: string) =>
   PROVIDER_CODES.has(value) ? value.toUpperCase() : "LOGIN_FAILED";
 
 // One-time use: the state is spent
-const spendState = (res: any) => {
-  res.headers.append("set-cookie", clearCookie(STATE_COOKIE));
+const spendState = (res: any, ctx: Context) => {
+  const domain = ctx.app.settings.auth?.domain;
+  res.headers.append("set-cookie", clearCookie(STATE_COOKIE, domain));
   return res;
 };
 
@@ -130,10 +131,10 @@ const callbackRoute =
         query.code,
         pending,
       );
-      return spendState(await finish(ctx, profile));
+      return spendState(await finish(ctx, profile), ctx);
     } catch (error) {
       const code = failureCode(error, name);
-      return spendState(await errorRedirect(redirects, ctx, code));
+      return spendState(await errorRedirect(redirects, ctx, code), ctx);
     }
   };
 
@@ -172,6 +173,7 @@ export default function flowEntry(config: AuthConfig): AuthEntry {
 
   return {
     name: "flow",
+    domain: config.domain,
     providers: list.map((one) => one.name),
 
     async user(ctx: AuthContext) {
@@ -202,7 +204,9 @@ export default function flowEntry(config: AuthConfig): AuthEntry {
         if (onLogout && id != null) await onLogout(String(id), ctx);
         const to = await target(redirects.logout, "/", null, ctx);
         if (!inCookie(strategy)) return status(204);
-        return cookies(NAME, { value: null }).redirect(to);
+        return cookies(NAME, { value: null, domain: config.domain }).redirect(
+          to,
+        );
       });
       return r;
     },

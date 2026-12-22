@@ -162,3 +162,25 @@ describe("per-route options", () => {
     expect(await (await api.get("/a")).json()).toEqual({ schema: null });
   });
 });
+
+describe("ctx.url.route", () => {
+  it("is the pattern that matched", async () => {
+    const res = await server()
+      .get("/users/:id", (ctx) => ctx.url.route)
+      .test()
+      .get("/users/42");
+    expect(await res.text()).toBe("/users/:id");
+  });
+
+  it("is unset when no route matched", async () => {
+    let seen: string | undefined = "x";
+    await server({
+      onResponse: (_res, ctx) => {
+        seen = ctx.url.route;
+      },
+    })
+      .test()
+      .get("/nothing");
+    expect(seen).toBeUndefined();
+  });
+});

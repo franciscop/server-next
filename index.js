@@ -210,7 +210,8 @@ function resolveCache(value) {
   if (typeof value === "number") return `public, max-age=${Math.round(value)}`;
   if (typeof value !== "string") return null;
   const ms = parse(value);
-  return ms === null ? null : `public, max-age=${Math.round(ms / 1e3)}`;
+  if (ms === null) return value.trim() || null;
+  return `public, max-age=${Math.round(ms / 1e3)}`;
 }
 async function applyCache(out, ctx) {
   if (ctx.method !== "get" && ctx.method !== "head" || out.status !== 200) {
@@ -252,7 +253,7 @@ function normalizeExpires(expires) {
   }
   return void 0;
 }
-var clearCookie = (name) => `${name}=; Path=/; Max-Age=0; HttpOnly`;
+var clearCookie = (name, domain) => `${name}=; Path=/; Max-Age=0; HttpOnly${domain ? `; Domain=${domain}` : ""}`;
 var pendingClear = /* @__PURE__ */ new WeakMap();
 var clearOnSend = (ctx, name) => {
   pendingClear.set(ctx, name);
@@ -260,8 +261,9 @@ var clearOnSend = (ctx, name) => {
 var toClear = (ctx) => pendingClear.get(ctx);
 function createCookies(key, val) {
   if (val.value === null) val.expires = EXPIRED;
-  const { value, path, expires, maxAge, httpOnly, secure, sameSite } = val;
+  const { value, path, domain, expires, maxAge, httpOnly, secure, sameSite } = val;
   let str = `${key}=${encodeURIComponent(value ?? "")};Path=${path || "/"}`;
+  if (domain) str += `;Domain=${domain}`;
   if (typeof expires !== "undefined")
     str += `;Expires=${normalizeExpires(expires)}`;
   if (typeof maxAge === "number") str += `;Max-Age=${maxAge}`;
@@ -1025,6 +1027,7 @@ var looksLikeOurs = (token) => decodeJwt(token)?.header?.alg === "HS256";
 var authCookie = (ctx, value, expires) => ({
   value,
   path: "/",
+  domain: ctx.app.settings.auth?.domain,
   expires,
   httpOnly: true,
   secure: ctx.platform.production,
@@ -1522,8 +1525,9 @@ var PROVIDER_CODES = /* @__PURE__ */ new Set([
   "consent_required"
 ]);
 var providerCode = (value) => PROVIDER_CODES.has(value) ? value.toUpperCase() : "LOGIN_FAILED";
-var spendState = (res) => {
-  res.headers.append("set-cookie", clearCookie(NAME2));
+var spendState = (res, ctx) => {
+  const domain = ctx.app.settings.auth?.domain;
+  res.headers.append("set-cookie", clearCookie(NAME2, domain));
   return res;
 };
 var loginRoute = ({ provider, options }) => async (ctx) => {
@@ -1548,10 +1552,10 @@ var callbackRoute = ({ name, options, provider }, redirects, finish) => async (c
       query.code,
       pending
     );
-    return spendState(await finish(ctx, profile));
+    return spendState(await finish(ctx, profile), ctx);
   } catch (error) {
     const code = failureCode(error, name);
-    return spendState(await errorRedirect(redirects, ctx, code));
+    return spendState(await errorRedirect(redirects, ctx, code), ctx);
   }
 };
 function flowEntry(config2) {
@@ -1574,6 +1578,7 @@ function flowEntry(config2) {
   };
   return {
     name: "flow",
+    domain: config2.domain,
     providers: list.map((one) => one.name),
     async user(ctx) {
       const payload = await read(ctx, strategy);
@@ -1599,7 +1604,9 @@ function flowEntry(config2) {
         if (onLogout && id != null) await onLogout(String(id), ctx);
         const to = await target(redirects.logout, "/", null, ctx);
         if (!inCookie(strategy)) return status(204);
-        return cookies(NAME, { value: null }).redirect(to);
+        return cookies(NAME, { value: null, domain: config2.domain }).redirect(
+          to
+        );
       });
       return r2;
     }
@@ -3170,7 +3177,7 @@ async function finalize(out, ctx) {
   out = await applyCache(out, ctx);
   const stale = toClear(ctx);
   if (stale) {
-    out.headers.append("set-cookie", clearCookie(stale));
+    out.headers.append("set-cookie", clearCookie(stale, ctx.app.settings.auth?.domain));
   }
   if (ctx.time && ctx.time.times.length > 1) {
     out.headers.set("Server-Timing", ctx.time.headers());
@@ -3277,6 +3284,7 @@ async function getResponse(app, ctx) {
       if (!params) continue;
       route = candidate;
       define(ctx.url, "params", () => params);
+      ctx.url.route = route.path;
       ctx.options = settingsFor(app, route);
       checkTraversal(params, ctx);
       await resolveUser(app, ctx);

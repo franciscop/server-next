@@ -104,6 +104,7 @@ async function getResponse(app: Server, ctx: Context): Promise<Response> {
       if (!params) continue;
       route = candidate;
       define(ctx.url, "params", () => params);
+      ctx.url.route = route.path;
       ctx.options = settingsFor(app, route);
       // Reject '../' in params before any handler (or body) touches them
       checkTraversal(params, ctx);

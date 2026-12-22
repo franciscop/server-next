@@ -122,3 +122,20 @@ describe("auto ETag", () => {
     expect(await res.text()).toBe("streamed");
   });
 });
+
+describe("cache as a literal header", () => {
+  it("sends a non-duration string as Cache-Control", async () => {
+    const res = await cache("private, max-age=300").send("hi");
+    expect(res.headers.get("cache-control")).toBe("private, max-age=300");
+  });
+
+  it("takes a literal string as the route option too", async () => {
+    const res = await server()
+      .get("/", { cache: "public, max-age=31536000, immutable" }, () => "hi")
+      .test()
+      .get("/");
+    expect(res.headers.get("cache-control")).toBe(
+      "public, max-age=31536000, immutable",
+    );
+  });
+});

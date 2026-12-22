@@ -52,6 +52,7 @@ export const authCookie = (
 ): Cookie => ({
   value,
   path: "/",
+  domain: ctx.app.settings.auth?.domain,
   expires,
   httpOnly: true,
   secure: ctx.platform.production,

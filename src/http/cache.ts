@@ -5,8 +5,8 @@ import setIfAbsent from "./setIfAbsent";
 
 // Turn the `cache` value into a Cache-Control string, or null when there's
 // nothing to set. A duration ('1h') or number of seconds becomes a public
-// max-age; `false`/`0` is an explicit no-store, to punch through a global
-// default. For anything fancier, set the header yourself with headers().
+// max-age, any other string is the literal header, and `false`/`0` is an
+// explicit no-store, to punch through a global default.
 export function resolveCache(
   value: CacheOption | undefined | null,
 ): string | null {
@@ -14,7 +14,8 @@ export function resolveCache(
   if (typeof value === "number") return `public, max-age=${Math.round(value)}`;
   if (typeof value !== "string") return null;
   const ms = parse(value);
-  return ms === null ? null : `public, max-age=${Math.round(ms / 1000)}`;
+  if (ms === null) return value.trim() || null;
+  return `public, max-age=${Math.round(ms / 1000)}`;
 }
 
 // Applies caching to a finished response. Two independent things:

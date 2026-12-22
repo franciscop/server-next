@@ -208,6 +208,15 @@ describe("Reply", () => {
       expect(res.headers.get("set-cookie")).toBe("hello=world;Path=/");
     });
 
+    it("can set a cookie with domain", async () => {
+      const res = await cookies({
+        hello: { value: "world", domain: "example.com" },
+      }).send();
+      expect(res.headers.get("set-cookie")).toBe(
+        "hello=world;Path=/;Domain=example.com",
+      );
+    });
+
     it("can set a cookie with path", async () => {
       const res = await cookies({
         hello: { value: "world", path: "/hello" },

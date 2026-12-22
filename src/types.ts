@@ -228,6 +228,8 @@ export type Context<C extends ContextTypes = {}> = {
   url: URL & {
     params: Field<C, "params", Record<string, any>>;
     query: Field<C, "query", Record<string, any>>;
+    // The pattern that matched, like "/users/:id"; unset when no route did
+    route?: string;
   };
   options: Settings;
   platform: Platform;

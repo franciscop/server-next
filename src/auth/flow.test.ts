@@ -61,6 +61,17 @@ describe("a login flow with your database", () => {
     expect(res.headers.get("set-cookie")).toContain("oauth_state=");
   });
 
+  it("scopes its cookies to `domain`, on set and on clear", async () => {
+    const api = server({
+      secrets: "s",
+      auth: { ...base, domain: "example.com" },
+    }).test();
+    const login = await api.get("/auth/login/github");
+    expect(login.headers.get("set-cookie")).toContain("Domain=example.com");
+    const logout = await api.post("/auth/logout");
+    expect(logout.headers.get("set-cookie")).toContain("Domain=example.com");
+  });
+
   it("refuses a strategy it does not know at boot", () => {
     expect(() =>
       server({ secrets: "s", auth: { ...base, strategy: "cook" as any } }),

@@ -61,6 +61,8 @@ export type AuthConfig<U = AuthProfile> = {
     string | readonly string[] | Record<string, string | ProviderOptions>;
   strategy?: Strategy;
   expires?: string;
+  // Share the auth cookies across subdomains, like "example.com"
+  domain?: string;
   redirect?: RedirectOption;
   // Once, after a handshake: store whoever this is and return the id the
   // credential points at. Refuse a login by throwing
@@ -136,6 +138,7 @@ export type AuthEntry = {
   // The provider names a login flow mounted, for the startup log
   providers?: string[];
   user: (ctx: AuthContext) => Promise<any>;
+  domain?: string;
   routes?: () => Router;
 };
 

@@ -71,7 +71,10 @@ export async function finalize(out: Response, ctx: Context): Promise<Response> {
   // is cleared, so a refresh starts clean instead of failing the same way
   const stale = toClear(ctx);
   if (stale) {
-    out.headers.append("set-cookie", clearCookie(stale));
+    out.headers.append(
+      "set-cookie",
+      clearCookie(stale, ctx.app.settings.auth?.domain),
+    );
   }
 
   // Only attach the headers if the user is using the timing API

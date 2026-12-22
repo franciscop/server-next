@@ -217,6 +217,7 @@ export type AuthConfig<U = AuthProfile> = {
     string | readonly string[] | Record<string, string | ProviderOptions>;
   strategy?: Strategy;
   expires?: string;
+  domain?: string;
   redirect?: RedirectOption;
   onLogin?: (
     profile: AuthProfile,
@@ -265,6 +266,7 @@ export type AuthEntry = {
   name: string;
   providers?: string[];
   user: (ctx: AuthContext) => Promise<any>;
+  domain?: string;
   routes?: () => Router;
 };
 export type AuthSettings = AuthEntry;
@@ -330,6 +332,7 @@ export declare const sse: (...args: Params<"sse">) => Response;
 export type Cookie = {
   value?: string | null;
   path?: string;
+  domain?: string;
   expires?: number | string | Date;
   maxAge?: number;
   httpOnly?: boolean;
@@ -509,6 +512,7 @@ export type Context<C extends ContextTypes = {}> = {
   url: URL & {
     params: Field<C, "params", Record<string, any>>;
     query: Field<C, "query", Record<string, any>>;
+    route?: string;
   };
   options: Settings;
   platform: Platform;
