@@ -1,4 +1,4 @@
-// Builds the `Content-Disposition` value for a download. The filename goes in
+// Builds the `Content-Disposition` value. The filename goes in
 // twice when it isn't plain ASCII (RFC 6266): a quoted ASCII fallback, plus an
 // RFC 5987 `filename*` that clients actually decode. Percent-encoding the
 // quoted form instead would save the file *as* "my%20file.csv", since that
@@ -11,8 +11,11 @@ const encodeExt = (name: string) =>
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
   );
 
-export default function disposition(name?: string): string {
-  if (!name) return "attachment";
+export default function disposition(
+  name?: string,
+  type: "attachment" | "inline" = "attachment",
+): string {
+  if (!name) return type;
 
   // Drop CR/LF (header injection) and any path, keeping just the filename
   const clean =
@@ -20,11 +23,11 @@ export default function disposition(name?: string): string {
       .replace(/[\r\n]/g, "")
       .split(/[\\/]/)
       .pop() || "";
-  if (!clean) return "attachment";
+  if (!clean) return type;
 
   // The quoted fallback is ASCII-only, with quotes and backslashes escaped
   const ascii = clean.replace(/[^\x20-\x7e]/g, "?");
-  const value = `attachment; filename="${ascii.replace(/["\\]/g, "\\$&")}"`;
+  const value = `${type}; filename="${ascii.replace(/["\\]/g, "\\$&")}"`;
 
   // Only a name that lost characters above needs the extended parameter;
   // escaping is lossless, so a quote alone doesn't call for one

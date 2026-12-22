@@ -11,7 +11,11 @@ export type AuthProfile = {
   provider: string;
   id: string;
   email: string;
+  // Only true when the provider vouches for the address; unknown is false
+  emailVerified: boolean;
   name?: string;
+  // The provider's handle, like GitHub's `login`, where it has one
+  username?: string;
   avatar?: string;
   accessToken?: string;
   refreshToken?: string;

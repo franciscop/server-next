@@ -263,6 +263,11 @@ describe("the login callback", () => {
           token_type: "bearer",
         });
       }
+      if (one.includes("api.github.com/user/emails")) {
+        return Response.json([
+          { email: "ada@x.com", primary: true, verified: true },
+        ]);
+      }
       if (one.includes("api.github.com/user")) {
         return Response.json(PROFILE);
       }
@@ -303,7 +308,9 @@ describe("the login callback", () => {
       id: "583231",
       provider: "github",
       email: "ada@x.com",
+      emailVerified: true,
       name: "Ada Lovelace",
+      username: "ada",
       avatar: "https://avatars.example/ada.png",
     });
     // The token and the raw payload never leave the server
@@ -329,7 +336,9 @@ describe("the login callback", () => {
       id: "583231",
       provider: "github",
       email: "ada@x.com",
+      emailVerified: true,
       name: "Ada Lovelace",
+      username: "ada",
       avatar: "https://avatars.example/ada.png",
     });
     expect(body.provider).toBe("github");
@@ -351,6 +360,8 @@ describe("the login callback", () => {
     await login(api);
 
     expect(seen.provider).toBe("github");
+    expect(seen.username).toBe("ada");
+    expect(seen.emailVerified).toBe(true);
     expect(seen.accessToken).toBe("gho_SECRET");
     expect(seen.raw.company).toBe("Analytical Engines");
   });

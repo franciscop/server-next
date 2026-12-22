@@ -1,5 +1,5 @@
 import { rm } from "node:fs/promises";
-import server, { file, status, type } from ".";
+import server, { download, file, status, type } from ".";
 import localBucket from "./body/bucket";
 import createId from "./util/createId";
 
@@ -178,4 +178,49 @@ describe("content-type of served files", () => {
       expect(res.headers.get("content-type")).toBe(expected);
     });
   }
+});
+
+describe("file() with a name", () => {
+  const PATH = "src/reply.ts";
+  const header = (res: Response) => res.headers.get("content-disposition");
+
+  it("sends no Content-Disposition without a name", async () => {
+    expect(header(await file(PATH))).toBe(null);
+    expect(header(await file(PATH, {}))).toBe(null);
+    expect(header(await file(PATH, { name: "" }))).toBe(null);
+  });
+
+  it("shows the file under the given name", async () => {
+    const res = await file(PATH, { name: "Q3.pdf" });
+    expect(header(res)).toBe('inline; filename="Q3.pdf"');
+  });
+
+  it("encodes the name safely", async () => {
+    const res = await file(PATH, { name: 'a/ñ "1".pdf' });
+    expect(header(res)).toBe(
+      `inline; filename="? \\"1\\".pdf"; filename*=UTF-8''%C3%B1%20%221%22.pdf`,
+    );
+  });
+
+  it("stays a download after download(), with the later name", async () => {
+    const saved = 'attachment; filename="Q3.pdf"';
+    const name = "Q3.pdf";
+    expect(header(await download().file(PATH, { name }))).toBe(saved);
+    expect(header(await download("x.pdf").file(PATH, { name }))).toBe(saved);
+    expect(header(await download().file(PATH))).toBe("attachment");
+  });
+
+  it("takes an upload, and the type from the stored file", async () => {
+    const bucket = await seed("8f3a.png", "PNG");
+    const upload = { name: "me.html", path: "8f3a.png", type: "", size: 3 };
+    const res = await file(bucket.file(upload.path), upload);
+    expect(header(res)).toBe('inline; filename="me.html"');
+    expect(res.headers.get("content-type")).toContain("image/png");
+  });
+
+  it("404s without the header when the file is missing", async () => {
+    const res = await file("./nope.pdf", { name: "Q3.pdf" });
+    expect(res.status).toBe(404);
+    expect(header(res)).toBe(null);
+  });
 });

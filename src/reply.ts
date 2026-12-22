@@ -156,7 +156,18 @@ class Reply {
     return this.send();
   }
 
-  async file(path: string | BucketFile): Promise<Response> {
+  async file(
+    path: string | BucketFile,
+    { name }: { name?: string } = {},
+  ): Promise<Response> {
+    if (name) {
+      // Only the filename changes: after download() it stays an attachment
+      const current = this.res.headers.get("content-disposition");
+      const saved = /^attachment/i.test(current || "");
+      const value = disposition(name, saved ? "attachment" : "inline");
+      this.headers("content-disposition", value);
+    }
+
     // A bucket file handle: stream it with a type guessed from its name, and a
     // 404 when it is missing, the same contract as a disk path below.
     if (typeof path !== "string") {

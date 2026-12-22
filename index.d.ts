@@ -184,7 +184,9 @@ export type AuthProfile = {
   provider: string;
   id: string;
   email: string;
+  emailVerified: boolean;
   name?: string;
+  username?: string;
   avatar?: string;
   accessToken?: string;
   refreshToken?: string;
@@ -310,7 +312,14 @@ declare class Reply {
   json(body: unknown): Promise<Response>;
   sse(start: SseStart): Response;
   redirect(path: string): Promise<Response>;
-  file(path: string | BucketFile): Promise<Response>;
+  file(
+    path: string | BucketFile,
+    {
+      name,
+    }?: {
+      name?: string;
+    },
+  ): Promise<Response>;
   send(input?: SendBody): Promise<Response>;
 }
 type Params<K extends keyof Reply> = Reply[K] extends (...args: infer A) => any

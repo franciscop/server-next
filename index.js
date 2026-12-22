@@ -292,12 +292,12 @@ var encodeExt = (name) => encodeURIComponent(name).replace(
   /['()*]/g,
   (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
 );
-function disposition(name) {
-  if (!name) return "attachment";
+function disposition(name, type2 = "attachment") {
+  if (!name) return type2;
   const clean2 = name.replace(/[\r\n]/g, "").split(/[\\/]/).pop() || "";
-  if (!clean2) return "attachment";
+  if (!clean2) return type2;
   const ascii2 = clean2.replace(/[^\x20-\x7e]/g, "?");
-  const value = `attachment; filename="${ascii2.replace(/["\\]/g, "\\$&")}"`;
+  const value = `${type2}; filename="${ascii2.replace(/["\\]/g, "\\$&")}"`;
   if (clean2 === ascii2) return value;
   return `${value}; filename*=UTF-8''${encodeExt(clean2)}`;
 }
@@ -632,7 +632,13 @@ var Reply = class _Reply {
     if (this.res.status == null) this.res.status = 302;
     return this.send();
   }
-  async file(path) {
+  async file(path, { name } = {}) {
+    if (name) {
+      const current = this.res.headers.get("content-disposition");
+      const saved = /^attachment/i.test(current || "");
+      const value = disposition(name, saved ? "attachment" : "inline");
+      this.headers("content-disposition", value);
+    }
     if (typeof path !== "string") {
       if (!await path.exists()) return new Response(null, { status: 404 });
       return this.type(fileType(path)).send(path.stream());
@@ -1090,11 +1096,21 @@ function validate(strategy, expires, config2) {
     );
   }
 }
-var publicProfile = ({ id, provider, email, name, avatar }) => ({
+var publicProfile = ({
   id,
   provider,
   email,
+  emailVerified,
   name,
+  username,
+  avatar
+}) => ({
+  id,
+  provider,
+  email,
+  emailVerified,
+  name,
+  username,
   avatar
 });
 async function credentialPayload(config2, strategy, ctx, profile) {
@@ -1245,7 +1261,9 @@ function antarcticProvider(name, Client) {
         provider: name,
         id: String(user.id),
         email: user.email ?? "",
+        emailVerified: user.emailVerified === true,
         name: user.name ?? void 0,
+        username: user.username ?? void 0,
         avatar: user.image ?? void 0,
         accessToken: user.accessToken,
         refreshToken: user.refreshToken ?? void 0,
@@ -1343,6 +1361,8 @@ function oidcProvider(name) {
         provider: name,
         id: String(raw.sub),
         email: raw.email,
+        // Some issuers send the claim as a string
+        emailVerified: raw.email_verified === true || raw.email_verified === "true",
         name: raw.name,
         avatar: raw.picture,
         accessToken: token.access_token,

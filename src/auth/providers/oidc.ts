@@ -77,6 +77,9 @@ export default function oidcProvider(name: string): Provider {
         provider: name,
         id: String(raw.sub),
         email: raw.email,
+        // Some issuers send the claim as a string
+        emailVerified:
+          raw.email_verified === true || raw.email_verified === "true",
         name: raw.name,
         avatar: raw.picture,
         accessToken: token.access_token,
