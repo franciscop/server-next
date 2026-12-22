@@ -6,9 +6,9 @@ import type { Context, Settings } from "../types";
 import Bucket_, { type Bucket } from "./bucket";
 
 // Decides whether a request may store files at all, before its body is read:
-// return `false` to refuse it, or throw for an error of your own. Runs after
+// return `true` to allow it, `false` to refuse it, or throw your own. Runs after
 // `ctx.user` is resolved, so authentication is the common check.
-export type UploadValidate = (ctx: Context) => unknown | Promise<unknown>;
+export type UploadValidate = (ctx: Context) => boolean | Promise<boolean>;
 
 export type LimitOptions = {
   maxFileSize?: number | string;

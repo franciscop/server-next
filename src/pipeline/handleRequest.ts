@@ -60,9 +60,15 @@ function storesFiles(ctx: Context): boolean {
 async function checkUploads(ctx: Context): Promise<void> {
   const validate = ctx.options.uploads ? ctx.options.uploads.validate : null;
   if (!validate || !storesFiles(ctx)) return;
-  if ((await validate(ctx)) === false) {
-    throw ServerError.UPLOAD_NOT_ALLOWED();
+  const allowed = await validate(ctx);
+  // Anything else is a mistake, like a missing `ctx.user` or a `401`, that
+  // must not let the upload through
+  if (typeof allowed !== "boolean") {
+    throw new Error(
+      `\`uploads.validate\` must return true or false, got ${typeof allowed}`,
+    );
   }
+  if (!allowed) throw ServerError.UPLOAD_NOT_ALLOWED();
 }
 
 // The settings a route may set for itself, over the global ones (local wins).

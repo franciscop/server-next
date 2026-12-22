@@ -474,11 +474,23 @@ describe("uploads validate", () => {
     expect(await bucket.count()).toBe(0);
   });
 
-  it("lets the request through for anything else", async () => {
+  it("lets the request through when it returns true", async () => {
     const api = app((ctx: any) => Boolean(ctx.user));
     const res = await upload(api, { "x-key": "good" });
     expect(res.status).toBe(200);
     expect((await res.json()).file.name).toBe("a.csv");
+  });
+
+  it("fails, storing nothing, when it returns anything but a boolean", async () => {
+    for (const value of [undefined, null, 401, "yes", { id: 1 }]) {
+      const bucket = mockBucket();
+      const validate: any = async () => value;
+      const api = server({ uploads: { bucket, validate } })
+        .post("/", (ctx) => ctx.body)
+        .test();
+      expect((await upload(api)).status).toBe(500);
+      expect(await bucket.count()).toBe(0);
+    }
   });
 
   it("sees the user, since it runs after auth and before the body", async () => {

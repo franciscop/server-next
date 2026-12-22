@@ -110,7 +110,7 @@ export type Bucket = {
   ): Promise<BucketFile>;
   folder?(prefix: string): Bucket;
 };
-export type UploadValidate = (ctx: Context) => unknown | Promise<unknown>;
+export type UploadValidate = (ctx: Context) => boolean | Promise<boolean>;
 type LimitOptions = {
   maxFileSize?: number | string;
   maxTotalSize?: number | string;

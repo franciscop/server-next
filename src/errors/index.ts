@@ -182,7 +182,7 @@ ServerError.extend({
     message: "Not allowed to upload files here",
     hint:
       "`uploads: { bucket, validate }` refused this request. Throw your own " +
-      "error from `validate` to say more, or return anything but `false` to allow it.",
+      "error from `validate` to say more, or return `true` to allow it.",
   },
   UPLOAD_TYPE_NOT_ALLOWED: {
     status: 415,

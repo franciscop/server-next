@@ -100,7 +100,7 @@ ServerError.extend({
   UPLOAD_NOT_ALLOWED: {
     status: 403,
     message: "Not allowed to upload files here",
-    hint: "`uploads: { bucket, validate }` refused this request. Throw your own error from `validate` to say more, or return anything but `false` to allow it."
+    hint: "`uploads: { bucket, validate }` refused this request. Throw your own error from `validate` to say more, or return `true` to allow it."
   },
   UPLOAD_TYPE_NOT_ALLOWED: {
     status: 415,
@@ -3290,9 +3290,13 @@ function storesFiles(ctx) {
 async function checkUploads(ctx) {
   const validate2 = ctx.options.uploads ? ctx.options.uploads.validate : null;
   if (!validate2 || !storesFiles(ctx)) return;
-  if (await validate2(ctx) === false) {
-    throw errors_default.UPLOAD_NOT_ALLOWED();
+  const allowed = await validate2(ctx);
+  if (typeof allowed !== "boolean") {
+    throw new Error(
+      `\`uploads.validate\` must return true or false, got ${typeof allowed}`
+    );
   }
+  if (!allowed) throw errors_default.UPLOAD_NOT_ALLOWED();
 }
 var ROUTE_SETTINGS = ["parser", "cache", "uploads"];
 function settingsFor(app, route) {
