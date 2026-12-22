@@ -1255,11 +1255,16 @@ function antarcticProvider(name, Client) {
 // src/util/createId.ts
 var alphabet = "useandom26T198340PX75pxJACKVERYMINDBUSHWOLFGQZbfghjklqvwyzrict";
 var random = (bytes) => crypto.getRandomValues(new Uint8Array(bytes));
+var cutoff = 256 - 256 % alphabet.length;
 function createId(size = 16) {
   let id = "";
-  const bytes = random(size);
-  while (size--) {
-    id += alphabet[bytes[size] & 61];
+  const step = Math.ceil(1.6 * 256 * size / cutoff);
+  while (id.length < size) {
+    for (const byte of random(step)) {
+      if (byte >= cutoff) continue;
+      id += alphabet[byte % alphabet.length];
+      if (id.length >= size) break;
+    }
   }
   return id;
 }
@@ -3177,7 +3182,10 @@ async function finalize(out, ctx) {
   out = await applyCache(out, ctx);
   const stale = toClear(ctx);
   if (stale) {
-    out.headers.append("set-cookie", clearCookie(stale, ctx.app.settings.auth?.domain));
+    out.headers.append(
+      "set-cookie",
+      clearCookie(stale, ctx.app.settings.auth?.domain)
+    );
   }
   if (ctx.time && ctx.time.times.length > 1) {
     out.headers.set("Server-Timing", ctx.time.headers());

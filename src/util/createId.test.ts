@@ -25,4 +25,9 @@ describe("createId", () => {
       ).toContain(char);
     }
   });
+
+  it("uses every one of the 62 characters", () => {
+    const seen = new Set(createId(10_000));
+    expect(seen.size).toBe(62);
+  });
 });
