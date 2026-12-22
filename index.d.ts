@@ -558,6 +558,15 @@ export type Middleware<C extends ContextTypes = {}> = (
   ctx: Context<C>,
 ) => InlineReply | void | Promise<InlineReply | void>;
 type Fn<C extends ContextTypes> = (ctx: Context<C>) => ReturnType<Middleware>;
+type ParsedBody<P> = [P] extends ["raw"]
+  ? {
+      body: Buffer | undefined;
+    }
+  : [P] extends ["stream"]
+    ? {
+        body: ReadableStream | undefined;
+      }
+    : {};
 type RouteCtx<C extends ContextTypes, RO extends RouteOptions, Params> = Omit<
   C,
   "params" | "query" | "body"
@@ -565,7 +574,8 @@ type RouteCtx<C extends ContextTypes, RO extends RouteOptions, Params> = Omit<
   params: [RO["params"]] extends [StandardSchemaV1<any, any>]
     ? RO["params"]
     : Params;
-} & Pick<RO, keyof RO & ("query" | "body")>;
+} & Pick<RO, keyof RO & ("query" | "body")> &
+  ParsedBody<RO["parser"]>;
 type Mids<
   C extends ContextTypes,
   Path extends string,
@@ -870,7 +880,7 @@ declare function server<U = AuthProfile>(
     auth: AuthConfig<U>;
   },
 ): Server<{
-  user: U;
+  user: NonNullable<U>;
 }>;
 declare function server(
   options: Omit<Options, "auth"> & {
@@ -884,7 +894,7 @@ declare function server<U = AuthClaims>(
     auth: AuthVerify<U>;
   },
 ): Server<{
-  user: U;
+  user: NonNullable<U>;
 }>;
 declare function server<U>(
   options: Omit<Options, "auth"> & {

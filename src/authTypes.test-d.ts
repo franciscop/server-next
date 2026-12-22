@@ -1,7 +1,7 @@
 // Compile-time only: `ctx.user` is inferred from the `auth` option, so an app
 // never declares a User type. Checked by `tsc --noEmit` like the other
 // .test-d files. See docs/5. Authentication.md.
-import server, { status } from ".";
+import server, { status, type Context } from ".";
 
 type User = { id: string; email: string; role: "admin" | "user" };
 
@@ -103,4 +103,23 @@ server({
   if (!ctx.user) return status(401);
   const role: "admin" | "user" = ctx.user.role;
   return { role };
+});
+
+// A `getUser` that finds nobody may return null. That is signed out as well,
+// so ctx still fits a helper that takes a plain Context
+declare const find: (id: string) => Promise<User | null>;
+const isSignedIn = (ctx: Context) => Boolean(ctx.user);
+
+server({
+  auth: { providers: "github", onLogin: (p) => p.id, getUser: find },
+}).get("/me", (ctx) => {
+  const user: User | undefined = ctx.user;
+  return { user, signedIn: isSignedIn(ctx) };
+});
+
+server({
+  auth: { issuer: "https://x.example", audience: "a", getUser: find },
+}).get("/me", (ctx) => {
+  const user: User | undefined = ctx.user;
+  return { user, signedIn: isSignedIn(ctx) };
 });

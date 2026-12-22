@@ -16,6 +16,13 @@ import { resolveCache } from "./http/cache";
 // Middleware<B> uses alias variance (invariant here), rejecting smaller slices
 type Fn<C extends ContextTypes> = (ctx: Context<C>) => ReturnType<Middleware>;
 
+// What `raw`/`stream` put in ctx.body; an empty request has no body at all
+type ParsedBody<P> = [P] extends ["raw"]
+  ? { body: Buffer | undefined }
+  : [P] extends ["stream"]
+    ? { body: ReadableStream | undefined }
+    : {};
+
 // One route's ctx: the app generic's session/user plus the route's own params
 // and schemas (a `params` schema overrides the path-derived params)
 type RouteCtx<C extends ContextTypes, RO extends Options, Params> = Omit<
@@ -25,7 +32,8 @@ type RouteCtx<C extends ContextTypes, RO extends Options, Params> = Omit<
   params: [RO["params"]] extends [StandardSchemaV1<any, any>]
     ? RO["params"]
     : Params;
-} & Pick<RO, keyof RO & ("query" | "body")>;
+} & Pick<RO, keyof RO & ("query" | "body")> &
+  ParsedBody<RO["parser"]>;
 
 // The middleware for a route: params typed from the path, and (when an options
 // object with schemas sits in between) ctx.body/query/params typed from them

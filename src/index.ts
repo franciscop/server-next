@@ -85,13 +85,13 @@ export class Server<C extends ContextTypes = {}> extends Router<C> {
 // Declaring the generic explicitly still wins, for router-per-file apps.
 export default function server<U = AuthProfile>(
   options: Omit<Options, "auth"> & { auth: AuthConfig<U> },
-): Server<{ user: U }>;
+): Server<{ user: NonNullable<U> }>;
 export default function server(
   options: Omit<Options, "auth"> & { auth: string },
 ): Server<{ user: AuthProfile }>;
 export default function server<U = AuthClaims>(
   options: Omit<Options, "auth"> & { auth: AuthVerify<U> },
-): Server<{ user: U }>;
+): Server<{ user: NonNullable<U> }>;
 export default function server<U>(
   options: Omit<Options, "auth"> & { auth: AuthFunction<U> },
 ): Server<{ user: NonNullable<Awaited<U>> }>;
