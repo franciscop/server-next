@@ -558,6 +558,8 @@ function wireSse(res, ctx) {
 var EXPIRED2 = (/* @__PURE__ */ new Date(0)).toUTCString();
 var Reply = class _Reply {
   res;
+  // The type came from download()'s name, so a file's own type replaces it
+  guessed = false;
   constructor() {
     this.res = {
       headers: new Headers()
@@ -571,11 +573,15 @@ var Reply = class _Reply {
     if (!type2) return this;
     type2 = mimes_default[type2.replace(/^\./, "")] || type2;
     this.res.headers.set("content-type", type2);
+    this.guessed = false;
     return this;
   }
   download(name) {
     const ext = name?.split(".").pop();
-    if (ext && !this.res.headers.get("content-type")) this.type(ext);
+    if (ext && !this.res.headers.get("content-type")) {
+      this.type(ext);
+      this.guessed = true;
+    }
     return this.headers("content-disposition", disposition(name));
   }
   headers(key, value) {
@@ -584,6 +590,7 @@ var Reply = class _Reply {
       return this;
     }
     if (value === void 0) return this;
+    if (key.toLowerCase() === "content-type") this.guessed = false;
     if (Array.isArray(value)) {
       this.res.headers.delete(key);
       for (const val of value) this.res.headers.append(key, val);
@@ -632,6 +639,11 @@ var Reply = class _Reply {
     if (this.res.status == null) this.res.status = 302;
     return this.send();
   }
+  // A type set explicitly wins over the file's; an unknown one sets nothing
+  typeOfFile(type2) {
+    const explicit = this.res.headers.has("content-type") && !this.guessed;
+    return explicit ? this : this.type(type2);
+  }
   async file(path, { name } = {}) {
     if (name) {
       const current = this.res.headers.get("content-disposition");
@@ -641,17 +653,16 @@ var Reply = class _Reply {
     }
     if (typeof path !== "string") {
       if (!await path.exists()) return new Response(null, { status: 404 });
-      return this.type(fileType(path)).send(path.stream());
+      return this.typeOfFile(fileType(path)).send(path.stream());
     }
     if (CLIMBS.test(path)) {
       return new Response(null, { status: 404 });
     }
     try {
       const fs = await import("fs");
-      const ext = path.split(".").pop();
       await fs.promises.access(path);
       const stream = fs.createReadStream(path);
-      return this.type(ext).send(stream);
+      return this.typeOfFile(mimeOf(path)).send(stream);
     } catch (error) {
       if (error.code === "ENOENT" || error.code === "EISDIR") {
         return new Response(null, { status: 404 });

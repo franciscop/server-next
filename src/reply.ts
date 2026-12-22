@@ -1,7 +1,7 @@
 import { isBucketFile } from "./body/bucket";
 import { resolveCache } from "./http/cache";
 import createCookies from "./http/createCookies";
-import mimes from "./http/mimes";
+import mimes, { mimeOf } from "./http/mimes";
 import setIfAbsent from "./http/setIfAbsent";
 import disposition from "./http/disposition";
 import fileType from "./http/fileType";
@@ -39,6 +39,8 @@ interface ResponseData {
 
 class Reply {
   res: ResponseData;
+  // The type came from download()'s name, so a file's own type replaces it
+  private guessed = false;
 
   constructor() {
     this.res = {
@@ -55,12 +57,16 @@ class Reply {
     if (!type) return this;
     type = mimes[type.replace(/^\./, "")] || type;
     this.res.headers.set("content-type", type);
+    this.guessed = false;
     return this;
   }
 
   download(name?: string): this {
     const ext = name?.split(".").pop();
-    if (ext && !this.res.headers.get("content-type")) this.type(ext);
+    if (ext && !this.res.headers.get("content-type")) {
+      this.type(ext);
+      this.guessed = true;
+    }
     return this.headers("content-disposition", disposition(name));
   }
 
@@ -75,6 +81,7 @@ class Reply {
 
     // Nothing to set, rather than the literal string "undefined"
     if (value === undefined) return this;
+    if (key.toLowerCase() === "content-type") this.guessed = false;
 
     // An array sends the header once per value, for list headers like `Link`
     if (Array.isArray(value)) {
@@ -156,6 +163,12 @@ class Reply {
     return this.send();
   }
 
+  // A type set explicitly wins over the file's; an unknown one sets nothing
+  private typeOfFile(type?: string): this {
+    const explicit = this.res.headers.has("content-type") && !this.guessed;
+    return explicit ? this : this.type(type);
+  }
+
   async file(
     path: string | BucketFile,
     { name }: { name?: string } = {},
@@ -173,7 +186,7 @@ class Reply {
     if (typeof path !== "string") {
       // A bodyless 404, the same response returning a missing file produces
       if (!(await path.exists())) return new Response(null, { status: 404 });
-      return this.type(fileType(path)).send(path.stream());
+      return this.typeOfFile(fileType(path)).send(path.stream());
     }
     // A '..' segment means the path was built from input that climbed out of
     // where it was meant to stay; `send` (Express) refuses these too. Normal
@@ -183,11 +196,10 @@ class Reply {
     }
     try {
       const fs = await import("node:fs");
-      const ext = path.split(".").pop();
       // Missing files reject asynchronously, so 404 there as well as here
       await fs.promises.access(path);
       const stream = fs.createReadStream(path);
-      return this.type(ext).send(stream);
+      return this.typeOfFile(mimeOf(path)).send(stream);
     } catch (error: any) {
       if (error.code === "ENOENT" || error.code === "EISDIR") {
         return new Response(null, { status: 404 });

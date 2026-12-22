@@ -1,5 +1,5 @@
-import { rm } from "node:fs/promises";
-import server, { download, file, status, type } from ".";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import server, { download, file, headers, status, type } from ".";
 import localBucket from "./body/bucket";
 import createId from "./util/createId";
 
@@ -222,5 +222,51 @@ describe("file() with a name", () => {
     const res = await file("./nope.pdf", { name: "Q3.pdf" });
     expect(res.status).toBe(404);
     expect(header(res)).toBe(null);
+  });
+});
+
+describe("the type of a file()", () => {
+  const TMP = `${ROOT}types/`;
+  const typeOf = async (res: Promise<Response>) =>
+    (await res).headers.get("content-type");
+
+  beforeAll(async () => {
+    await mkdir(TMP, { recursive: true });
+    for (const name of ["notes.md", "LICENSE", "data.weird"]) {
+      await writeFile(TMP + name, "hi");
+    }
+  });
+
+  it("comes from the extension", async () => {
+    const markdown = "text/markdown; charset=utf-8";
+    expect(await typeOf(file(`${TMP}notes.md`))).toBe(markdown);
+  });
+
+  it("is the one set explicitly, if any", async () => {
+    const path = `${TMP}notes.md`;
+    const key = "Content-Type";
+    const plain = "text/plain";
+    expect(await typeOf(type(plain).file(path))).toBe(plain);
+    expect(await typeOf(headers(key, plain).file(path))).toBe(plain);
+    expect(await typeOf(download("a.csv").type(plain).file(path))).toBe(plain);
+    expect(await typeOf(download("a.csv").headers(key, plain).file(path))).toBe(
+      plain,
+    );
+    const bucket = await seed("pic.png", "PNG");
+    expect(await typeOf(type(plain).file(bucket.file("pic.png")))).toBe(plain);
+  });
+
+  it("replaces the one guessed from the download name", async () => {
+    const res = download("a.csv").file(`${TMP}notes.md`);
+    expect(await typeOf(res)).toBe("text/markdown; charset=utf-8");
+  });
+
+  it("is not sent when unknown, never the path on disk", async () => {
+    for (const name of ["LICENSE", "data.weird"]) {
+      expect(await typeOf(file(TMP + name))).toBe(null);
+      expect(await typeOf(type("text/plain").file(TMP + name))).toBe(
+        "text/plain",
+      );
+    }
   });
 });

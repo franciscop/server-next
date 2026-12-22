@@ -296,6 +296,7 @@ interface ResponseData {
 }
 declare class Reply {
   res: ResponseData;
+  private guessed;
   constructor();
   status(status: number): this;
   type(type?: string): this;
@@ -312,6 +313,7 @@ declare class Reply {
   json(body: unknown): Promise<Response>;
   sse(start: SseStart): Response;
   redirect(path: string): Promise<Response>;
+  private typeOfFile;
   file(
     path: string | BucketFile,
     {
