@@ -9,7 +9,9 @@ const done = new WeakSet<Context>();
 export async function resolveUser(app: Server, ctx: Context): Promise<void> {
   if (!app.settings.auth || done.has(ctx)) return;
   done.add(ctx);
-  ctx.user = await app.settings.auth.user(ctx);
+  const user = await app.settings.auth.user(ctx);
+  // A database gives `null` for a missing user; `ctx.user` stays unset
+  if (user) ctx.user = user;
 }
 
 export default function auth(app: Server) {

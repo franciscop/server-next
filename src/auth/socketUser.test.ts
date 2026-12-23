@@ -39,4 +39,31 @@ describe("socket auth", () => {
     });
     expect(await socketUser(app as any, {}, {})).toBe(undefined);
   });
+
+  it("leaves the user undefined when the lookup gives null", async () => {
+    const app = server({ auth: async () => null }).get("/", (ctx) =>
+      String(ctx.user),
+    );
+    expect(await socketUser(app as any, {}, {})).toBe(undefined);
+    const res = await app.test().get("/");
+    expect(await res.text()).toBe("undefined");
+  });
+
+  it("does the same for a deleted user with a valid session", async () => {
+    process.env.GITHUB_CLIENT_ID = "id";
+    process.env.GITHUB_CLIENT_SECRET = "secret";
+    const app = server({
+      secrets: "s",
+      auth: {
+        providers: "github",
+        onLogin: (profile) => profile.id,
+        getUser: async () => null,
+      },
+    }).get("/", (ctx) => String(ctx.user));
+    const session = await signJwt({ sub: "gone" }, "s", 3600);
+    expect(await socketUser(app as any, {}, { session })).toBe(undefined);
+    const headers = { cookie: `session=${session}` };
+    const res = await app.test().get("/", { headers });
+    expect(await res.text()).toBe("undefined");
+  });
 });

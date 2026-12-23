@@ -2271,7 +2271,8 @@ var done = /* @__PURE__ */ new WeakSet();
 async function resolveUser(app, ctx) {
   if (!app.settings.auth || done.has(ctx)) return;
   done.add(ctx);
-  ctx.user = await app.settings.auth.user(ctx);
+  const user = await app.settings.auth.user(ctx);
+  if (user) ctx.user = user;
 }
 function auth(app) {
   const entry = app.settings.auth;
@@ -2585,7 +2586,8 @@ async function socketUser(app, headers2, cookies2) {
     platform: app.platform,
     app
   };
-  return app.settings.auth.user(ctx);
+  const user = await app.settings.auth.user(ctx);
+  if (user) return user;
 }
 
 // src/body/bodyKind.ts

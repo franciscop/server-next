@@ -24,5 +24,6 @@ export default async function socketUser(
     platform: app.platform,
     app,
   };
-  return app.settings.auth.user(ctx);
+  const user = await app.settings.auth.user(ctx);
+  if (user) return user;
 }

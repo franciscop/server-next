@@ -22,11 +22,11 @@ describe("ctx.url behind a proxy", () => {
     const res = await api.get("/where", {
       headers: {
         "x-forwarded-proto": "https",
-        "x-forwarded-host": "uptimecore.com",
+        "x-forwarded-host": "example.com",
         host: "internal-service.local:3000",
       },
     });
-    expect((await res.json()).origin).toBe("https://uptimecore.com");
+    expect((await res.json()).origin).toBe("https://example.com");
   });
 
   it("keeps a non-default forwarded port", async () => {
@@ -46,10 +46,10 @@ describe("ctx.url behind a proxy", () => {
     const res = await api.get("/where", {
       headers: {
         "x-forwarded-proto": "https, http",
-        "x-forwarded-host": "uptimecore.com, internal.local",
+        "x-forwarded-host": "example.com, internal.local",
       },
     });
-    expect((await res.json()).origin).toBe("https://uptimecore.com");
+    expect((await res.json()).origin).toBe("https://example.com");
   });
 
   it("ignores a scheme that is not http or https", async () => {
@@ -64,7 +64,7 @@ describe("ctx.url behind a proxy", () => {
       .get("/where", (ctx) => ctx.url.origin)
       .test();
     const res = await strict.get("/where", {
-      headers: { "x-forwarded-proto": "https", host: "uptimecore.com" },
+      headers: { "x-forwarded-proto": "https", host: "example.com" },
     });
     expect(await res.text()).not.toContain("https://");
   });
@@ -73,10 +73,10 @@ describe("ctx.url behind a proxy", () => {
     const res = await api.get("/where?a=1", {
       headers: {
         "x-forwarded-proto": "https",
-        "x-forwarded-host": "uptimecore.com",
+        "x-forwarded-host": "example.com",
       },
     });
-    expect((await res.json()).href).toBe("https://uptimecore.com/where?a=1");
+    expect((await res.json()).href).toBe("https://example.com/where?a=1");
   });
 });
 
@@ -92,12 +92,12 @@ describe("the OAuth redirect_uri behind a proxy", () => {
     const res = await api.get("/auth/login/github", {
       headers: {
         "x-forwarded-proto": "https",
-        "x-forwarded-host": "uptimecore.com",
+        "x-forwarded-host": "example.com",
       },
     });
     const authorize = new URL(res.headers.get("location")!);
     expect(authorize.searchParams.get("redirect_uri")).toBe(
-      "https://uptimecore.com/auth/callback/github",
+      "https://example.com/auth/callback/github",
     );
   });
 });
@@ -124,9 +124,9 @@ describe("ctx.url from an untrusted peer", () => {
     const res = await where().get("/where", {
       headers: {
         "x-forwarded-proto": "https",
-        "x-forwarded-host": "uptimecore.com",
+        "x-forwarded-host": "example.com",
       },
     });
-    expect((await res.json()).origin).toBe("https://uptimecore.com");
+    expect((await res.json()).origin).toBe("https://example.com");
   });
 });
