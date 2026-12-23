@@ -1,6 +1,6 @@
 import type { CacheOption, Context } from "..";
 import { parse } from "../util/duration";
-import etag from "./etag";
+import etag, { fileTagged, hasTag } from "./etag";
 import setIfAbsent from "./setIfAbsent";
 
 // Turn the `cache` value into a Cache-Control string, or null when there's
@@ -20,32 +20,51 @@ export function resolveCache(
   return value.trim() || null;
 }
 
+function notModified(from: Headers): Response {
+  const headers = new Headers(from);
+  headers.delete("content-length");
+  return new Response(null, { status: 304, headers });
+}
+
 // Applies caching to a finished response. Two independent things:
 //
 //  1. The Cache-Control default from the route/global `cache` option, set only
 //     if the route didn't set one itself (via cache()/headers()), so explicit
 //     always wins, the same "set if absent" rule as the security headers.
-//  2. A strong ETag for buffered GET responses, with a 304 short-circuit when
-//     the client already has that exact body (If-None-Match). Streaming bodies
-//     have no content-length and are skipped, since hashing them would mean
-//     buffering the whole thing in memory.
+//  2. A 304 when the client already has that exact body (If-None-Match), by
+//     the ETag of the response (a file's, or your own) or a strong one hashed
+//     from a buffered body. Streaming bodies have no content-length and are
+//     not hashed, since that would mean buffering the whole thing in memory.
 //
-// Only GET/HEAD 200 responses are touched, so mutations and errors are never
-// cached. HEAD is included so its headers match the GET exactly (the body is
-// stripped after finalize). Returns the response to send (possibly a rebuilt
-// one or a 304).
+// Only successful GET/HEAD responses are touched, so mutations and errors are
+// never cached. HEAD is included so its headers match the GET exactly (the
+// body is stripped after finalize). Returns the response to send (possibly a
+// rebuilt one or a 304).
 export async function applyCache(
   out: Response,
   ctx: Context,
 ): Promise<Response> {
-  if ((ctx.method !== "get" && ctx.method !== "head") || out.status !== 200) {
-    return out;
-  }
+  const automatic = ctx.options.security.etag;
+  if (!automatic && fileTagged.has(out)) out.headers.delete("etag");
+
+  if (ctx.method !== "get" && ctx.method !== "head") return out;
+  if (out.status !== 200 && out.status !== 206) return out;
 
   setIfAbsent(out.headers, "cache-control", resolveCache(ctx.options.cache));
 
+  // Part of a file, which file() already matched against the request
+  if (out.status === 206) return out;
+
+  const known = ctx.headers["if-none-match"];
+  const own = out.headers.get("etag");
+  if (own) {
+    if (!hasTag(known, own)) return out;
+    out.body?.cancel().catch(() => {});
+    return notModified(out.headers);
+  }
+
   // content-length present ⇒ a buffered body we can hash; streams don't set it.
-  if (out.headers.has("etag") || !out.headers.has("content-length")) return out;
+  if (!automatic || !out.headers.has("content-length")) return out;
 
   // arrayBuffer() consumes the body, so the response is rebuilt from the bytes.
   const bytes = new Uint8Array(await out.arrayBuffer());
@@ -54,10 +73,7 @@ export async function applyCache(
   headers.set("etag", tag);
 
   // The client already holds this exact body: reply 304 with no body.
-  if (ctx.headers["if-none-match"] === tag) {
-    headers.delete("content-length");
-    return new Response(null, { status: 304, headers });
-  }
+  if (hasTag(known, tag)) return notModified(headers);
 
   return new Response(bytes, { status: 200, headers });
 }

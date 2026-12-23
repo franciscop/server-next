@@ -9,3 +9,22 @@ export default function etag(bytes: Uint8Array): string {
   }
   return `"${bytes.length.toString(16)}-${(h >>> 0).toString(16)}"`;
 }
+
+// Responses whose ETag file() added, which `security.etag` can turn off: file()
+// cannot see the options, and one set by the route must stay
+export const fileTagged = new WeakSet<Response>();
+
+// A strong ETag for a file without reading it. The path is part of it, since
+// two files can share a size and a date (many builds set one date for all).
+export function fileTag(path: string, size: number, modified?: Date): string {
+  const name = etag(new TextEncoder().encode(path)).slice(1, -1);
+  const stamp = (modified?.getTime() ?? 0).toString(16);
+  return `"${size.toString(16)}-${stamp}-${name}"`;
+}
+
+// Whether `If-None-Match` names this ETag. A proxy that compresses adds `W/`,
+// which does not matter here.
+export function hasTag(known: string | string[] = "", tag: string): boolean {
+  const bare = (value: string) => value.trim().replace(/^W\//, "");
+  return String(known).split(",").map(bare).includes(bare(tag));
+}

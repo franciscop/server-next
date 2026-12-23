@@ -22,12 +22,11 @@ describe("static assets", () => {
     expect(await (await app.get("/not-a-file.md")).text()).toBe("the route");
   });
 
-  it("sets Cache-Control, ETag and Last-Modified", async () => {
+  it("sets Cache-Control and ETag", async () => {
     const app = server({ public: "./" }).test();
     const res = await app.get("/readme.md");
     expect(res.headers.get("cache-control")).toBe("public, max-age=3600");
-    expect(res.headers.get("etag")).toMatch(/^W\/".+"$/);
-    expect(res.headers.get("last-modified")).toBeTruthy();
+    expect(res.headers.get("etag")).toMatch(/^"[^"]+"$/);
   });
 
   it("returns 304 for a matching If-None-Match", async () => {

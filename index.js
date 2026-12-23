@@ -198,6 +198,16 @@ function etag(bytes) {
   }
   return `"${bytes.length.toString(16)}-${(h >>> 0).toString(16)}"`;
 }
+var fileTagged = /* @__PURE__ */ new WeakSet();
+function fileTag(path, size, modified) {
+  const name = etag(new TextEncoder().encode(path)).slice(1, -1);
+  const stamp = (modified?.getTime() ?? 0).toString(16);
+  return `"${size.toString(16)}-${stamp}-${name}"`;
+}
+function hasTag(known = "", tag) {
+  const bare2 = (value) => value.trim().replace(/^W\//, "");
+  return String(known).split(",").map(bare2).includes(bare2(tag));
+}
 
 // src/http/setIfAbsent.ts
 function setIfAbsent(headers2, key, value) {
@@ -214,20 +224,32 @@ function resolveCache(value) {
   if (/^\s*\d/.test(value)) throw new Error(`Invalid \`cache\`: "${value}"`);
   return value.trim() || null;
 }
+function notModified(from) {
+  const headers2 = new Headers(from);
+  headers2.delete("content-length");
+  return new Response(null, { status: 304, headers: headers2 });
+}
 async function applyCache(out, ctx) {
-  if (ctx.method !== "get" && ctx.method !== "head" || out.status !== 200) {
-    return out;
-  }
+  const automatic = ctx.options.security.etag;
+  if (!automatic && fileTagged.has(out)) out.headers.delete("etag");
+  if (ctx.method !== "get" && ctx.method !== "head") return out;
+  if (out.status !== 200 && out.status !== 206) return out;
   setIfAbsent(out.headers, "cache-control", resolveCache(ctx.options.cache));
-  if (out.headers.has("etag") || !out.headers.has("content-length")) return out;
+  if (out.status === 206) return out;
+  const known = ctx.headers["if-none-match"];
+  const own = out.headers.get("etag");
+  if (own) {
+    if (!hasTag(known, own)) return out;
+    out.body?.cancel().catch(() => {
+    });
+    return notModified(out.headers);
+  }
+  if (!automatic || !out.headers.has("content-length")) return out;
   const bytes = new Uint8Array(await out.arrayBuffer());
   const tag = etag(bytes);
   const headers2 = new Headers(out.headers);
   headers2.set("etag", tag);
-  if (ctx.headers["if-none-match"] === tag) {
-    headers2.delete("content-length");
-    return new Response(null, { status: 304, headers: headers2 });
-  }
+  if (hasTag(known, tag)) return notModified(headers2);
   return new Response(bytes, { status: 200, headers: headers2 });
 }
 
@@ -286,6 +308,55 @@ var mimeOf = (path) => {
   const ext = path.split(".").pop()?.toLowerCase();
   return ext ? mimes[ext] : void 0;
 };
+
+// src/http/parseHeaders.ts
+var headerValue = (value) => (Array.isArray(value) ? value[0] : value) || "";
+var parseHeaders_default = (raw) => {
+  const headers2 = {};
+  raw.forEach((value, originalKey) => {
+    const key = originalKey.toLowerCase();
+    if (headers2[key]) {
+      if (!Array.isArray(headers2[key])) {
+        headers2[key] = [headers2[key]];
+      }
+      headers2[key].push(value);
+    } else {
+      headers2[key] = value;
+    }
+  });
+  return headers2;
+};
+
+// src/http/parseRange.ts
+function parseRange(header, size) {
+  if (!header) return null;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!match) return null;
+  const [, rawStart, rawEnd] = match;
+  if (rawStart === "" && rawEnd === "") return null;
+  let start;
+  let end;
+  if (rawStart === "") {
+    const n = Number(rawEnd);
+    if (n <= 0) return "unsatisfiable";
+    start = Math.max(0, size - n);
+    end = size - 1;
+  } else {
+    start = Number(rawStart);
+    end = rawEnd === "" ? size - 1 : Number(rawEnd);
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  if (size === 0 || start > end || start >= size) return "unsatisfiable";
+  return { start, end: Math.min(end, size - 1) };
+}
+
+// src/http/requestedPart.ts
+function requestedPart(headers2, tag, size) {
+  if (hasTag(headers2["if-none-match"], tag)) return null;
+  const version = headerValue(headers2["if-range"]);
+  if (version && version !== tag) return null;
+  return parseRange(headerValue(headers2.range), size);
+}
 
 // src/http/disposition.ts
 var encodeExt = (name) => encodeURIComponent(name).replace(
@@ -370,6 +441,7 @@ function resolveSecurity(security) {
     // Cap on the bytes buffered per request (see bodyLimit). `false` (or
     // turning security off entirely) resolves to Infinity, meaning no limit.
     maxBodySize: off ? INF : resolveMax(o.maxBodySize),
+    etag: off ? false : o.etag !== false,
     headers: headers2,
     hsts: off ? null : val(o.hsts, "max-age=15552000; includeSubDomains")
   };
@@ -556,6 +628,11 @@ function wireSse(res, ctx) {
 
 // src/reply.ts
 var EXPIRED2 = (/* @__PURE__ */ new Date(0)).toUTCString();
+var diskFile = async (path) => {
+  const { basename, dirname, resolve } = await import("path");
+  const full = resolve(path);
+  return bucket(dirname(full)).file(basename(full));
+};
 var Reply = class _Reply {
   res;
   // The type came from download()'s name, so a file's own type replaces it
@@ -644,31 +721,48 @@ var Reply = class _Reply {
     const explicit = this.res.headers.has("content-type") && !this.guessed;
     return explicit ? this : this.type(type2);
   }
-  async file(path, { name } = {}) {
+  async file(path, { name, seek } = {}) {
     if (name) {
       const current = this.res.headers.get("content-disposition");
       const saved = /^attachment/i.test(current || "");
       const value = disposition(name, saved ? "attachment" : "inline");
       this.headers("content-disposition", value);
     }
-    if (typeof path !== "string") {
-      if (!await path.exists()) return new Response(null, { status: 404 });
-      return this.typeOfFile(fileType(path)).send(path.stream());
-    }
-    if (CLIMBS.test(path)) {
+    if (typeof path === "string" && CLIMBS.test(path)) {
       return new Response(null, { status: 404 });
     }
-    try {
-      const fs = await import("fs");
-      await fs.promises.access(path);
-      const stream = fs.createReadStream(path);
-      return this.typeOfFile(mimeOf(path)).send(stream);
-    } catch (error) {
-      if (error.code === "ENOENT" || error.code === "EISDIR") {
-        return new Response(null, { status: 404 });
-      }
-      throw error;
+    const source = typeof path === "string" ? await diskFile(path) : path;
+    const info = source.info ? await source.info() : null;
+    if (!info && (source.info || !await source.exists())) {
+      return new Response(null, { status: 404 });
     }
+    const ctype = fileType(source) || info?.type || void 0;
+    this.typeOfFile(ctype);
+    const { status: status2 = 200, headers: headers2 } = this.res;
+    if (!info || status2 !== 200) return this.send(source.stream());
+    const { size, modified } = info;
+    const key = typeof path === "string" ? path : path.path;
+    const own = headers2.has("etag");
+    setIfAbsent(headers2, "etag", fileTag(key, size, modified));
+    const send2 = async (body) => {
+      const res = await this.send(body);
+      if (!own) fileTagged.add(res);
+      return res;
+    };
+    if (!seek || !source.slice) return send2(source.stream());
+    this.headers("accept-ranges", "bytes");
+    const part = requestedPart(seek, headers2.get("etag"), size);
+    if (!part) return send2(source.stream());
+    if (part === "unsatisfiable") {
+      this.status(416).headers("content-range", `bytes */${size}`);
+      return send2();
+    }
+    const { start, end } = part;
+    this.status(206).headers({
+      "content-range": `bytes ${start}-${end}/${size}`,
+      "content-length": String(end - start + 1)
+    });
+    return send2(source.slice(start, end + 1).stream());
   }
   // Accepts everything a route can return, so `send(x)` and `return x` agree.
   // Async because a bucket file has to be read before its status is known;
@@ -2282,29 +2376,6 @@ function auth(app) {
   if (entry.routes) app.use(entry.routes());
 }
 
-// src/http/parseRange.ts
-function parseRange(header, size) {
-  if (!header) return null;
-  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
-  if (!match) return null;
-  const [, rawStart, rawEnd] = match;
-  if (rawStart === "" && rawEnd === "") return null;
-  let start;
-  let end;
-  if (rawStart === "") {
-    const n = Number(rawEnd);
-    if (n <= 0) return "unsatisfiable";
-    start = Math.max(0, size - n);
-    end = size - 1;
-  } else {
-    start = Number(rawStart);
-    end = rawEnd === "" ? size - 1 : Number(rawEnd);
-  }
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
-  if (size === 0 || start > end || start >= size) return "unsatisfiable";
-  return { start, end: Math.min(end, size - 1) };
-}
-
 // src/middle/assets.ts
 var DEFAULT_CACHE = "public, max-age=3600";
 async function assets(ctx) {
@@ -2313,44 +2384,9 @@ async function assets(ctx) {
   if (ctx.url.pathname === "/") return;
   try {
     const key = ctx.url.pathname.replace(/^\/+/, "");
-    const file2 = ctx.options.public.file(key);
-    const read2 = { signal: ctx.signal };
-    const info = file2.info?.bind(file2);
-    const meta2 = info ? await info(read2) : null;
-    if (info ? !meta2 : !await file2.exists(read2)) return;
-    const ctype = mimeOf(ctx.url.pathname) || meta2?.type || void 0;
-    const headers2 = {
-      "cache-control": resolveCache(ctx.options.cache) ?? DEFAULT_CACHE
-    };
-    let tag;
-    if (meta2) {
-      const stamp = meta2.modified ? meta2.modified.getTime() : 0;
-      tag = `W/"${meta2.size.toString(16)}-${stamp.toString(16)}"`;
-      headers2.etag = tag;
-      if (meta2.modified) headers2["last-modified"] = meta2.modified.toUTCString();
-    }
-    const canRange = !!(meta2 && file2.slice);
-    if (canRange) headers2["accept-ranges"] = "bytes";
-    if (tag && ctx.headers["if-none-match"] === tag) {
-      return status(304).headers(headers2).send();
-    }
-    const rangeHeader = ctx.headers.range;
-    const ifRange = ctx.headers["if-range"];
-    if (meta2 && file2.slice && rangeHeader && (!ifRange || ifRange === tag)) {
-      const range = parseRange(rangeHeader, meta2.size);
-      if (range === "unsatisfiable") {
-        return status(416).headers({ ...headers2, "content-range": `bytes */${meta2.size}` }).send();
-      }
-      if (range) {
-        const { start, end } = range;
-        return type(ctype).status(206).headers({
-          ...headers2,
-          "content-range": `bytes ${start}-${end}/${meta2.size}`,
-          "content-length": String(end - start + 1)
-        }).send(file2.slice(start, end + 1).stream(read2));
-      }
-    }
-    return type(ctype).headers(headers2).send(file2.stream(read2));
+    const cache3 = resolveCache(ctx.options.cache) ?? DEFAULT_CACHE;
+    const res = await headers("cache-control", cache3).type(mimeOf(key)).file(ctx.options.public.file(key), { seek: ctx.headers });
+    if (res.status !== 404) return res;
   } catch {
   }
 }
@@ -3028,24 +3064,6 @@ async function resolveBody(ctx, mode = "auto", max = resolveMax(void 0)) {
   }
   return parsed;
 }
-
-// src/http/parseHeaders.ts
-var headerValue = (value) => (Array.isArray(value) ? value[0] : value) || "";
-var parseHeaders_default = (raw) => {
-  const headers2 = {};
-  raw.forEach((value, originalKey) => {
-    const key = originalKey.toLowerCase();
-    if (headers2[key]) {
-      if (!Array.isArray(headers2[key])) {
-        headers2[key] = [headers2[key]];
-      }
-      headers2[key].push(value);
-    } else {
-      headers2[key] = value;
-    }
-  });
-  return headers2;
-};
 
 // src/http/clientIp.ts
 var normalize = (ip = "") => ip.trim().toLowerCase().replace(/^\[(.+)\](:\d+)?$/, "$1").replace(/^::ffff:/, "").replace(/^(\d+\.\d+\.\d+\.\d+):\d+$/, "$1");

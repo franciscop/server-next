@@ -25,6 +25,8 @@ export type SecurityOptions = {
   // Cap on the request bytes buffered in memory (default '1mb'; false = none).
   // Files are exempt: they stream to `uploads` and follow its own maxFileSize.
   maxBodySize?: number | string | false;
+  // The automatic ETag, and the 304 it allows, default on
+  etag?: boolean;
   // Opt-in (off unless set):
   csp?: boolean | string; // Content-Security-Policy
   coop?: boolean | string; // Cross-Origin-Opener-Policy
@@ -38,6 +40,8 @@ export type SecuritySettings = {
   traversalProtection: boolean;
   // Resolved byte cap for buffered request bytes (Infinity when disabled)
   maxBodySize: number;
+  // Add an ETag to responses without one
+  etag: boolean;
   // Resolved static headers applied to every response
   headers: Record<string, string>;
   // Resolved HSTS value, applied only on production (HTTPS) responses
@@ -93,6 +97,7 @@ export function resolveSecurity(
     // Cap on the bytes buffered per request (see bodyLimit). `false` (or
     // turning security off entirely) resolves to Infinity, meaning no limit.
     maxBodySize: off ? INF : resolveMax(o.maxBodySize),
+    etag: off ? false : o.etag !== false,
     headers,
     hsts: off ? null : val(o.hsts, "max-age=15552000; includeSubDomains"),
   };

@@ -161,6 +161,7 @@ export type SecurityOptions = {
   xssProtection?: boolean;
   traversalProtection?: boolean;
   maxBodySize?: number | string | false;
+  etag?: boolean;
   csp?: boolean | string;
   coop?: boolean | string;
   corp?: boolean | string;
@@ -170,6 +171,7 @@ export type SecuritySettings = {
   trustProxy: TrustProxy;
   traversalProtection: boolean;
   maxBodySize: number;
+  etag: boolean;
   headers: Record<string, string>;
   hsts: string | null;
 };
@@ -272,6 +274,7 @@ export type AuthEntry = {
   routes?: () => Router;
 };
 export type AuthSettings = AuthEntry;
+type HeaderMap = Record<string, string | string[]>;
 export type SseSend = {
   (data: unknown): void;
   (event: string, data: unknown): void;
@@ -318,8 +321,10 @@ declare class Reply {
     path: string | BucketFile,
     {
       name,
+      seek,
     }?: {
       name?: string;
+      seek?: HeaderMap;
     },
   ): Promise<Response>;
   send(input?: SendBody): Promise<Response>;

@@ -1,8 +1,11 @@
-import { isBucketFile } from "./body/bucket";
+import localBucket, { isBucketFile } from "./body/bucket";
 import { resolveCache } from "./http/cache";
 import createCookies from "./http/createCookies";
-import mimes, { mimeOf } from "./http/mimes";
+import mimes from "./http/mimes";
 import setIfAbsent from "./http/setIfAbsent";
+import { fileTag, fileTagged } from "./http/etag";
+import type { HeaderMap } from "./http/parseHeaders";
+import requestedPart from "./http/requestedPart";
 import disposition from "./http/disposition";
 import fileType from "./http/fileType";
 import { CLIMBS } from "./http/security";
@@ -36,6 +39,13 @@ interface ResponseData {
   headers: Headers;
   status?: number;
 }
+
+// A path on disk as a bucket file, so both kinds are served the same way
+const diskFile = async (path: string): Promise<BucketFile> => {
+  const { basename, dirname, resolve } = await import("node:path");
+  const full = resolve(path);
+  return localBucket(dirname(full))!.file(basename(full));
+};
 
 class Reply {
   res: ResponseData;
@@ -171,7 +181,7 @@ class Reply {
 
   async file(
     path: string | BucketFile,
-    { name }: { name?: string } = {},
+    { name, seek }: { name?: string; seek?: HeaderMap } = {},
   ): Promise<Response> {
     if (name) {
       // Only the filename changes: after download() it stays an attachment
@@ -181,31 +191,49 @@ class Reply {
       this.headers("content-disposition", value);
     }
 
-    // A bucket file handle: stream it with a type guessed from its name, and a
-    // 404 when it is missing, the same contract as a disk path below.
-    if (typeof path !== "string") {
-      // A bodyless 404, the same response returning a missing file produces
-      if (!(await path.exists())) return new Response(null, { status: 404 });
-      return this.typeOfFile(fileType(path)).send(path.stream());
-    }
     // A '..' segment means the path was built from input that climbed out of
     // where it was meant to stay; `send` (Express) refuses these too. Normal
     // paths are already resolved, since path.join() collapses the dots.
-    if (CLIMBS.test(path)) {
+    if (typeof path === "string" && CLIMBS.test(path)) {
       return new Response(null, { status: 404 });
     }
-    try {
-      const fs = await import("node:fs");
-      // Missing files reject asynchronously, so 404 there as well as here
-      await fs.promises.access(path);
-      const stream = fs.createReadStream(path);
-      return this.typeOfFile(mimeOf(path)).send(stream);
-    } catch (error: any) {
-      if (error.code === "ENOENT" || error.code === "EISDIR") {
-        return new Response(null, { status: 404 });
-      }
-      throw error;
+    const source = typeof path === "string" ? await diskFile(path) : path;
+
+    // Buckets without info() only get the existence check
+    const info = source.info ? await source.info() : null;
+    if (!info && (source.info || !(await source.exists()))) {
+      return new Response(null, { status: 404 });
     }
+    // The type it was stored with covers the extensions we do not know
+    const ctype = fileType(source) || info?.type || undefined;
+    this.typeOfFile(ctype);
+
+    const { status = 200, headers } = this.res;
+    if (!info || status !== 200) return this.send(source.stream());
+    const { size, modified } = info;
+    const key = typeof path === "string" ? path : path.path;
+    const own = headers.has("etag");
+    setIfAbsent(headers, "etag", fileTag(key, size, modified));
+    const send = async (body?: ReadableStream) => {
+      const res = await this.send(body);
+      if (!own) fileTagged.add(res);
+      return res;
+    };
+
+    if (!seek || !source.slice) return send(source.stream());
+    this.headers("accept-ranges", "bytes");
+    const part = requestedPart(seek, headers.get("etag")!, size);
+    if (!part) return send(source.stream());
+    if (part === "unsatisfiable") {
+      this.status(416).headers("content-range", `bytes */${size}`);
+      return send();
+    }
+    const { start, end } = part;
+    this.status(206).headers({
+      "content-range": `bytes ${start}-${end}/${size}`,
+      "content-length": String(end - start + 1),
+    });
+    return send(source.slice(start, end + 1).stream());
   }
 
   // Accepts everything a route can return, so `send(x)` and `return x` agree.
