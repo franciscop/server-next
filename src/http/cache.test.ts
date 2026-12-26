@@ -131,6 +131,8 @@ describe("cache as a literal header", () => {
 
   it("throws on a duration typo instead of sending it", () => {
     expect(() => cache("1 wek")).toThrow('Invalid `cache`: "1 wek"');
+    expect(() => cache("1h30m")).toThrow("Invalid `cache`");
+    expect(() => cache("-1h")).toThrow("Invalid `cache`");
   });
 
   it("throws on a duration typo at startup", () => {

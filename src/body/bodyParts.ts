@@ -234,15 +234,30 @@ function openFile(part: Part & { kind: "file" }): void {
       controller,
       write: part.bucket.create(readable, write),
     };
-    return;
+  } else {
+    const handle = part.bucket.file(keyFor(type));
+    part.opened = {
+      type,
+      controller,
+      handle,
+      write: handle.write(readable, write).then(() => handle),
+    };
   }
-  const handle = part.bucket.file(keyFor(type));
-  part.opened = {
-    type,
-    controller,
-    handle,
-    write: handle.write(readable, write).then(() => handle),
-  };
+  // It can fail before the last byte arrives, when nobody awaits it yet, and
+  // an unhandled rejection kills a Node process. endPart() still sees it.
+  part.opened.write.catch(() => {});
+}
+
+// Pass bytes on to the write. Once it has failed its stream takes no more, so
+// report why it failed and not that the stream is closed.
+async function push({ controller, write }: Opened, data?: Buffer) {
+  try {
+    if (data) controller.enqueue(data);
+    else controller.close();
+  } catch (error) {
+    await write;
+    throw error;
+  }
 }
 
 export async function feedPart(part: Part, data: Buffer): Promise<void> {
@@ -260,13 +275,13 @@ export async function feedPart(part: Part, data: Buffer): Promise<void> {
     if (part.headSize < HEAD_SIZE) return;
     openFile(part);
     const head = Buffer.concat(part.head);
-    part.opened!.controller.enqueue(head);
+    await push(part.opened!, head);
     part.size += head.length;
     await checkSize(part, head.length);
     return;
   }
 
-  part.opened.controller.enqueue(data);
+  await push(part.opened, data);
   part.size += data.length;
   await checkSize(part, data.length);
 }
@@ -288,13 +303,13 @@ export async function endPart(
     openFile(part);
     const head = Buffer.concat(part.head);
     if (head.length) {
-      part.opened!.controller.enqueue(head);
+      await push(part.opened!, head);
       part.size += head.length;
       await checkSize(part, head.length);
     }
   }
   const opened = part.opened!;
-  opened.controller.close();
+  await push(opened);
   const file = await opened.write;
 
   // Only knowable once it is all in, so an undersized file is written first

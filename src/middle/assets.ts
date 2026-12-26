@@ -1,5 +1,6 @@
 import { resolveCache } from "../http/cache";
 import { mimeOf } from "../http/mimes";
+import { CLIMBS } from "../http/security";
 import { headers } from "../reply";
 import type { Context } from "../types";
 
@@ -19,7 +20,9 @@ export default async function assets(ctx: Context) {
   try {
     // Bucket keys are relative; strip the leading slash from the request path
     // (our built-in bucket tolerates it, but a real `bucket` treats "/x" != "x").
-    const key = ctx.url.pathname.replace(/^\/+/, "");
+    // Decoded first, since "%2F" and "%2E" can hide a slash or a climb.
+    const key = decodeURIComponent(ctx.url.pathname).replace(/^\/+/, "");
+    if (CLIMBS.test(key)) return;
     const cache = resolveCache(ctx.options.cache) ?? DEFAULT_CACHE;
     // Our own MIME table wins over the bucket's, since it carries the charset
     const res = await headers("cache-control", cache)
@@ -27,6 +30,6 @@ export default async function assets(ctx: Context) {
       .file(ctx.options.public.file(key), { seek: ctx.headers });
     if (res.status !== 404) return res;
   } catch {
-    // NO-OP; if there's no file, keep going the normal flow
+    // NO-OP; with no file or a broken encoding, keep going the normal flow
   }
 }

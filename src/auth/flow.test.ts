@@ -527,11 +527,14 @@ describe("boot-time validation", () => {
     ).not.toThrow();
   });
 
-  it("refuses a duration it cannot parse", () => {
-    expect(() =>
-      server({ secrets: "s", auth: { ...base, expires: "1 parsec" } }),
-    ).toThrow(/expires/);
-  });
+  it.each(["1 parsec", "1h30m", "0", "-1h", "100ms"])(
+    "refuses %p as a duration",
+    (expires) => {
+      expect(() =>
+        server({ secrets: "s", auth: { ...base, expires } }),
+      ).toThrow(/expires/);
+    },
+  );
 
   it("refuses to boot in production with no stable secret", () => {
     const env2 = globalThis.env as Record<string, string | undefined>;

@@ -14,39 +14,18 @@ export type Cookie = {
 
 const EXPIRED = new Date(0).toUTCString();
 
-function normalizeExpires(
-  expires: number | string | Date | null | undefined,
-): string | undefined {
-  // null or undefined → skip
-  if (expires === null || expires === undefined) return undefined;
+function normalizeExpires(expires: number | string | Date): string {
+  if (expires instanceof Date) return expires.toUTCString();
 
-  // 0 → delete cookie
-  if (expires === 0) return EXPIRED;
+  // Cookie dates always include a time, and durations never have a colon
+  if (typeof expires === "string" && expires.includes(":")) return expires;
 
-  // string → use as-is
-  if (typeof expires === "string") {
-    if (/^[\d._]+\w+$/.test(expires)) {
-      // An unknown unit would otherwise expire the cookie on the spot
-      const ms = parse(expires);
-      if (ms === null)
-        throw new Error(`Invalid cookie \`expires\`: "${expires}"`);
-      return new Date(Date.now() + ms).toUTCString();
-    } else {
-      return expires;
-    }
+  const seconds = parse(expires);
+  if (seconds === null) {
+    throw new Error(`Invalid cookie \`expires\`: "${expires}"`);
   }
-
-  // number → relative ms from now
-  if (typeof expires === "number") {
-    return new Date(Date.now() + expires).toUTCString();
-  }
-
-  // Date → use UTC string
-  if (expires instanceof Date) {
-    return expires.toUTCString();
-  }
-
-  return undefined;
+  if (seconds === 0) return EXPIRED;
+  return new Date(Date.now() + seconds * 1000).toUTCString();
 }
 
 // The Set-Cookie that removes an auth cookie: Max-Age=0 on the root path,
@@ -78,7 +57,7 @@ export default function createCookies(key: string, val: Cookie): string {
   // (a literal '%'). `??` keeps falsy values like 0 and false.
   let str = `${key}=${encodeURIComponent(value ?? "")};Path=${path || "/"}`;
   if (domain) str += `;Domain=${domain}`;
-  if (typeof expires !== "undefined")
+  if (expires !== undefined && expires !== null)
     str += `;Expires=${normalizeExpires(expires)}`;
   if (typeof maxAge === "number") str += `;Max-Age=${maxAge}`;
   if (httpOnly) str += ";HttpOnly";

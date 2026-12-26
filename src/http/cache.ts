@@ -13,10 +13,13 @@ export function resolveCache(
   if (value === false || value === 0) return "no-store";
   if (typeof value === "number") return `public, max-age=${Math.round(value)}`;
   if (typeof value !== "string") return null;
-  const ms = parse(value);
-  if (ms !== null) return `public, max-age=${Math.round(ms / 1000)}`;
-  // No directive starts with a digit, so this was meant as a duration
-  if (/^\s*\d/.test(value)) throw new Error(`Invalid \`cache\`: "${value}"`);
+  const seconds = parse(value);
+  if (seconds !== null && seconds >= 0) {
+    return `public, max-age=${Math.round(seconds)}`;
+  }
+  // No directive starts with a number, so this was meant as a duration
+  if (/^\s*-?\.?\d/.test(value))
+    throw new Error(`Invalid \`cache\`: "${value}"`);
   return value.trim() || null;
 }
 

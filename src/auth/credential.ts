@@ -33,9 +33,9 @@ export type Payload = {
 
 // The same parser cookies use, so '30d', '12 hours' and '1y' all work
 export function seconds(expires: string): number {
-  const ms = parse(expires);
-  if (!ms) throw new Error(`Invalid \`expires\`: "${expires}"`);
-  return Math.round(ms / 1000);
+  const value = Math.round(parse(expires) ?? 0);
+  if (value <= 0) throw new Error(`Invalid \`expires\`: "${expires}"`);
+  return value;
 }
 
 // Whether a token even claims to be one of ours, without verifying it: three

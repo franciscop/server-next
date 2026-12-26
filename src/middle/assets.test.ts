@@ -162,3 +162,59 @@ describe("static assets over a real bucket (bucket lib)", () => {
     expect(bad.status).toBe(416);
   });
 });
+
+describe("static assets with an encoded name", () => {
+  afterAll(cleanupBuckets);
+
+  const names = ["my photo.txt", "año/日本.txt", "50% off.txt", "a#b?c.txt"];
+  for (const name of names) {
+    it(`serves "${name}"`, async () => {
+      const bucket = realBucket();
+      await bucket.file(name).write("found");
+      const app = server({ public: bucket }).test();
+      const path = name.split("/").map(encodeURIComponent).join("/");
+      const res = await app.get(`/${path}`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+      expect(await res.text()).toBe("found");
+    });
+  }
+
+  it("decodes only once", async () => {
+    const bucket = realBucket();
+    await bucket.file("a b.txt").write("found");
+    const app = server({ public: bucket }).test();
+    expect((await app.get("/a%2520b.txt")).status).toBe(404);
+  });
+
+  it("never asks the bucket for a path that climbs", async () => {
+    const asked: string[] = [];
+    // An adapter with no containment of its own
+    const bucket = {
+      file: (name: string) => {
+        asked.push(name);
+        return realBucket().file("missing.txt");
+      },
+    };
+    const app = server({ public: bucket }).test();
+    for (const path of [
+      "/..%2Fsecret.txt",
+      "/a%2F..%2F..%2Fsecret.txt",
+      "/..%5Csecret.txt",
+      "/%2E%2E%2Fsecret.txt",
+    ]) {
+      expect((await app.get(path)).status).toBe(404);
+    }
+    expect(asked).toEqual([]);
+
+    // An encoded leading slash stays relative to the bucket
+    await app.get("/%2Fetc/hosts");
+    expect(asked).toEqual(["etc/hosts"]);
+  });
+
+  it("does not crash on a broken encoding", async () => {
+    const app = server({ public: realBucket() }).get("/other", () => "x");
+    const res = await app.test().get("/%E0%A4%A.txt");
+    expect(res.status).toBe(400);
+  });
+});

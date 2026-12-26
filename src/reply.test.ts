@@ -233,7 +233,7 @@ describe("Reply", () => {
 
     it("can set a cookie with expires (number)", async () => {
       const res = await cookies({
-        hello: { value: "world", expires: 5000 },
+        hello: { value: "world", expires: 5 },
       }).send();
       const diff = getExpiresDiff(res.headers.get("set-cookie"));
       expect(diff).toBeGreaterThanOrEqual(3900);
@@ -249,6 +249,26 @@ describe("Reply", () => {
       expect(diff).toBeGreaterThanOrEqual(fiveWeeks - 1100);
       expect(diff).toBeLessThanOrEqual(fiveWeeks + 1000);
     });
+
+    it.each(["12 hours", "12hours", "43200", " 12h "])(
+      "can set a cookie with expires (%p)",
+      async (expires) => {
+        const res = await cookies({ hello: { value: "w", expires } }).send();
+        const diff = getExpiresDiff(res.headers.get("set-cookie"));
+        const twelveHours = 12 * 3600 * 1000;
+        expect(diff).toBeGreaterThanOrEqual(twelveHours - 1100);
+        expect(diff).toBeLessThanOrEqual(twelveHours + 1000);
+      },
+    );
+
+    it.each(["1h30m", "1 h 30 m", "5 potatoes", "1 constructor"])(
+      "refuses %p as expires",
+      (expires) => {
+        expect(() => cookies({ hello: { value: "w", expires } })).toThrow(
+          /expires/,
+        );
+      },
+    );
 
     it("can set a cookie with expires (Date)", async () => {
       const expires = new Date("2000-01-01");

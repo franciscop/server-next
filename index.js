@@ -164,9 +164,9 @@ function bucket(root) {
 }
 
 // src/util/duration.ts
-var times = /(-?(?:\d+\.?\d*|\d*\.?\d+)(?:e[-+]?\d+)?)\s*([\p{L}]*)/iu;
-var units = {};
-units.millisecond = units.ms = 1e-3;
+var times = /^(-?(?:\d+\.?\d*|\d*\.?\d+)(?:e[-+]?\d+)?)\s*([\p{L}]*)$/iu;
+var units = /* @__PURE__ */ Object.create(null);
+units.millisecond = units.msec = units.ms = 1e-3;
 units.second = units.sec = units.s = units[""] = 1;
 units.minute = units.min = units.m = units.s * 60;
 units.hour = units.hr = units.h = units.m * 60;
@@ -180,13 +180,12 @@ function parse(str) {
   if (typeof str !== "string") {
     throw new Error(`Not a string: ${str} (${typeof str})`);
   }
-  str = str.toLowerCase().replace(/[,_]/g, "");
-  const [, value, unit] = times.exec(str) || [];
-  if (!unit) return null;
-  const unitValue = units[unit] || units[unit.replace(/s$/, "")];
-  if (!unitValue) return null;
-  const result = unitValue * parseFloat(value);
-  return Math.abs(Math.round(result * 1e3));
+  const cleaned = str.trim().toLowerCase().replace(/[,_]/g, "");
+  const [, value, unit] = times.exec(cleaned) || [];
+  if (value === void 0 || unit === void 0) return null;
+  const seconds2 = units[unit] ?? units[unit.replace(/s$/, "")];
+  if (seconds2 === void 0) return null;
+  return Math.round(seconds2 * parseFloat(value) * 1e3) / 1e3;
 }
 
 // src/http/etag.ts
@@ -219,9 +218,12 @@ function resolveCache(value) {
   if (value === false || value === 0) return "no-store";
   if (typeof value === "number") return `public, max-age=${Math.round(value)}`;
   if (typeof value !== "string") return null;
-  const ms = parse(value);
-  if (ms !== null) return `public, max-age=${Math.round(ms / 1e3)}`;
-  if (/^\s*\d/.test(value)) throw new Error(`Invalid \`cache\`: "${value}"`);
+  const seconds2 = parse(value);
+  if (seconds2 !== null && seconds2 >= 0) {
+    return `public, max-age=${Math.round(seconds2)}`;
+  }
+  if (/^\s*-?\.?\d/.test(value))
+    throw new Error(`Invalid \`cache\`: "${value}"`);
   return value.trim() || null;
 }
 function notModified(from) {
@@ -256,25 +258,14 @@ async function applyCache(out, ctx) {
 // src/http/createCookies.ts
 var EXPIRED = (/* @__PURE__ */ new Date(0)).toUTCString();
 function normalizeExpires(expires) {
-  if (expires === null || expires === void 0) return void 0;
-  if (expires === 0) return EXPIRED;
-  if (typeof expires === "string") {
-    if (/^[\d._]+\w+$/.test(expires)) {
-      const ms = parse(expires);
-      if (ms === null)
-        throw new Error(`Invalid cookie \`expires\`: "${expires}"`);
-      return new Date(Date.now() + ms).toUTCString();
-    } else {
-      return expires;
-    }
+  if (expires instanceof Date) return expires.toUTCString();
+  if (typeof expires === "string" && expires.includes(":")) return expires;
+  const seconds2 = parse(expires);
+  if (seconds2 === null) {
+    throw new Error(`Invalid cookie \`expires\`: "${expires}"`);
   }
-  if (typeof expires === "number") {
-    return new Date(Date.now() + expires).toUTCString();
-  }
-  if (expires instanceof Date) {
-    return expires.toUTCString();
-  }
-  return void 0;
+  if (seconds2 === 0) return EXPIRED;
+  return new Date(Date.now() + seconds2 * 1e3).toUTCString();
 }
 var clearCookie = (name, domain) => `${name}=; Path=/; Max-Age=0; HttpOnly${domain ? `; Domain=${domain}` : ""}`;
 var pendingClear = /* @__PURE__ */ new WeakMap();
@@ -287,7 +278,7 @@ function createCookies(key, val) {
   const { value, path, domain, expires, maxAge, httpOnly, secure, sameSite } = val;
   let str = `${key}=${encodeURIComponent(value ?? "")};Path=${path || "/"}`;
   if (domain) str += `;Domain=${domain}`;
-  if (typeof expires !== "undefined")
+  if (expires !== void 0 && expires !== null)
     str += `;Expires=${normalizeExpires(expires)}`;
   if (typeof maxAge === "number") str += `;Max-Age=${maxAge}`;
   if (httpOnly) str += ";HttpOnly";
@@ -1132,9 +1123,9 @@ var NAME = "session";
 var inCookie = (s) => s === "session" || s === "cookie";
 var isSigned = (s) => s === "cookie" || s === "jwt";
 function seconds(expires) {
-  const ms = parse(expires);
-  if (!ms) throw new Error(`Invalid \`expires\`: "${expires}"`);
-  return Math.round(ms / 1e3);
+  const value = Math.round(parse(expires) ?? 0);
+  if (value <= 0) throw new Error(`Invalid \`expires\`: "${expires}"`);
+  return value;
 }
 var looksLikeOurs = (token) => decodeJwt(token)?.header?.alg === "HS256";
 var authCookie = (ctx, value, expires) => ({
@@ -2383,7 +2374,8 @@ async function assets(ctx) {
   if (ctx.method !== "get" && ctx.method !== "head") return;
   if (ctx.url.pathname === "/") return;
   try {
-    const key = ctx.url.pathname.replace(/^\/+/, "");
+    const key = decodeURIComponent(ctx.url.pathname).replace(/^\/+/, "");
+    if (CLIMBS.test(key)) return;
     const cache3 = resolveCache(ctx.options.cache) ?? DEFAULT_CACHE;
     const res = await headers("cache-control", cache3).type(mimeOf(key)).file(ctx.options.public.file(key), { seek: ctx.headers });
     if (res.status !== 404) return res;
@@ -2758,15 +2750,26 @@ function openFile(part) {
       controller,
       write: part.bucket.create(readable, write)
     };
-    return;
+  } else {
+    const handle = part.bucket.file(keyFor(type2));
+    part.opened = {
+      type: type2,
+      controller,
+      handle,
+      write: handle.write(readable, write).then(() => handle)
+    };
   }
-  const handle = part.bucket.file(keyFor(type2));
-  part.opened = {
-    type: type2,
-    controller,
-    handle,
-    write: handle.write(readable, write).then(() => handle)
-  };
+  part.opened.write.catch(() => {
+  });
+}
+async function push({ controller, write }, data) {
+  try {
+    if (data) controller.enqueue(data);
+    else controller.close();
+  } catch (error) {
+    await write;
+    throw error;
+  }
 }
 async function feedPart(part, data) {
   if (data.length === 0) return;
@@ -2781,12 +2784,12 @@ async function feedPart(part, data) {
     if (part.headSize < HEAD_SIZE) return;
     openFile(part);
     const head = Buffer.concat(part.head);
-    part.opened.controller.enqueue(head);
+    await push(part.opened, head);
     part.size += head.length;
     await checkSize(part, head.length);
     return;
   }
-  part.opened.controller.enqueue(data);
+  await push(part.opened, data);
   part.size += data.length;
   await checkSize(part, data.length);
 }
@@ -2802,13 +2805,13 @@ async function endPart(part, body) {
     openFile(part);
     const head = Buffer.concat(part.head);
     if (head.length) {
-      part.opened.controller.enqueue(head);
+      await push(part.opened, head);
       part.size += head.length;
       await checkSize(part, head.length);
     }
   }
   const opened = part.opened;
-  opened.controller.close();
+  await push(opened);
   const file2 = await opened.write;
   const { minFileSize } = part.limits;
   if (minFileSize != null && part.size < parseBytes(minFileSize)) {
