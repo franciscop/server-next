@@ -1,7 +1,8 @@
 import parseAuth from "../auth/parse";
+import { checkOptions } from "./checks";
 import Bucket from "../body/bucket";
 import createLogger from "./logger";
-import { resolveSecrets } from "./secrets";
+import { fallbackSecrets, resolveSecrets } from "./secrets";
 import { resolveCache } from "../http/cache";
 import { resolveCors } from "../http/cors";
 import { resolveSecurity } from "../http/security";
@@ -69,9 +70,13 @@ function resolveOpenapi(option: Options["openapi"]): Settings["openapi"] {
 // random `unsafe-` one is generated per process, which invalidates every
 // credential on restart and across instances: a warning in development, a
 // refusal in production.
-function checkAuthSecret(settings: Settings, production: boolean): void {
+function checkAuthSecret(
+  settings: Settings,
+  secrets: string[],
+  production: boolean,
+): void {
   if (settings.auth?.name !== "flow") return;
-  if (!settings.secrets[0].startsWith("unsafe-")) return;
+  if (secrets.length && !secrets[0].startsWith("unsafe-")) return;
   const message =
     "Auth needs a stable secret: credentials are signed with it, and the " +
     "random per-process fallback breaks them on restart and across " +
@@ -100,14 +105,19 @@ function logSummary(settings: Settings, options: Options): void {
 
 export default function config(options: Options, platform: Platform): Settings {
   rejectMisplacedOptions(options);
+  checkOptions(options);
 
   const publicDir = options.public || env.PUBLIC;
   const auth = options.auth || env.AUTH;
+  const secrets = resolveSecrets(options.secrets);
+  const fallback = fallbackSecrets();
 
   const settings: Settings = {
     // `env.PORT` is a string, so coerce it: `settings.port` is a number
     port: options.port || Number(env.PORT) || 3000,
-    secrets: resolveSecrets(options.secrets),
+    get secrets() {
+      return secrets.length ? secrets : fallback();
+    },
     log: createLogger(resolveLogLevel(options.log ?? env.LOG_LEVEL)),
     parser: options.parser ?? "auto",
     security: resolveSecurity(options.security),
@@ -122,7 +132,7 @@ export default function config(options: Options, platform: Platform): Settings {
     onError: options.onError || defaultOnError,
     onResponse: options.onResponse,
   };
-  checkAuthSecret(settings, platform.production);
+  checkAuthSecret(settings, secrets, platform.production);
   // Resolved per request, but checked now so a typo fails at startup
   resolveCache(settings.cache);
   logSummary(settings, options);

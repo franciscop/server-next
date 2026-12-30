@@ -1,5 +1,5 @@
 import { clearOnSend } from "../http/createCookies";
-import { decodeJwt, unb64url } from "./jwt";
+import { decodeJwt } from "./jwt";
 import ServerError from "../errors";
 import type { AuthClaims, AuthEntry, AuthVerify, Context } from "../types";
 import type { AuthContext } from "./types";
@@ -130,7 +130,7 @@ async function check(
       ? { name: "ECDSA", hash: algorithm.hash }
       : algorithm,
     key,
-    unb64url(sig),
+    sig,
     enc.encode(`${head}.${body}`),
   );
   if (!ok) throw ServerError.AUTH_INVALID_TOKEN();

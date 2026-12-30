@@ -59,6 +59,40 @@ describe("the stored key", () => {
     expect(body.file.type).toBe("text/plain");
   });
 
+  it("believes that an MP4 or a WebM file only has audio", async () => {
+    const webm = "\x1a\x45\xdf\xa3";
+    const mp4 = "\0\0\0\x14ftypisom";
+    const cases = [
+      [webm, "audio/webm;codecs=opus", "audio/webm", "weba"],
+      [mp4, "audio/mp4", "audio/mp4", "m4a"],
+      [webm, "audio/mp4", "video/webm", "webm"],
+      [mp4, "text/html", "video/mp4", "mp4"],
+    ];
+    for (const [bytes, claim, type, ext] of cases) {
+      const { raw, contentType } = makeMultipart("voice", bytes, claim);
+      const body = await parseBody(raw, contentType, mockBucket());
+      expect(body.file.type).toBe(type);
+      expect(body.file.path.split(".")[1]).toBe(ext);
+    }
+  });
+
+  it("refuses a claim of WebM audio for something else", async () => {
+    const { raw, contentType } = makeMultipart("a", "<b>hi</b>", "audio/webm");
+    await expect(parseBody(raw, contentType, mockBucket())).rejects.toThrow(
+      /not allowed/i,
+    );
+  });
+
+  it("stores a file whose declared type is not a type as unknown", async () => {
+    const types = ["foo", "html", "constructor", "/", "a/", "a/b c", "a/\xe4"];
+    for (const type of types) {
+      const { raw, contentType } = makeMultipart("a.txt", "hello", type);
+      const body = await parseBody(raw, contentType, mockBucket());
+      expect(body.file.path).toMatch(/^\w+\.bin$/);
+      expect(body.file.type).toBe("application/octet-stream");
+    }
+  });
+
   it("produces the same shape with and without limits", async () => {
     const { raw, contentType } = makeMultipart(
       "doc.txt",
@@ -400,6 +434,31 @@ describe("a bucket without create()", () => {
 
     expect(body.file.path).toMatch(/^\w+\.jpg$/);
     expect(body.file.name).toBe("Photo.JPG");
+    expect([...bucket.store.keys()]).toEqual([body.file.path]);
+  });
+
+  it("uses the usual extension of types that have several", async () => {
+    const types = {
+      "text/plain": "txt",
+      "text/html": "html",
+      "text/javascript": "js",
+      "application/json": "json",
+    };
+    for (const [type, ext] of Object.entries(types)) {
+      const { raw, contentType } = makeMultipart("a", "hello", type);
+      const body = await parseBody(raw, contentType, legacyBucket() as any);
+      expect(body.file.path.split(".")[1]).toBe(ext);
+    }
+  });
+
+  it("gives the path of files that do not carry one, as in Bun's S3", async () => {
+    const bucket = legacyBucket();
+    const s3 = {
+      file: (key: string) => ({ ...bucket.file(key), path: undefined }),
+    };
+    const { raw, contentType } = makeMultipart("a.csv", "a,b", "text/csv");
+    const body = await parseBody(raw, contentType, s3 as any);
+    expect(body.file.path).toMatch(/^\w+\.csv$/);
     expect([...bucket.store.keys()]).toEqual([body.file.path]);
   });
 

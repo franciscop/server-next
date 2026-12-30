@@ -48,7 +48,7 @@ class ServerError extends Error {
   constructor(
     code: string,
     status: number,
-    message: string,
+    message: string = registry[code]?.message ?? code,
     vars: Variables = {},
   ) {
     let messageStr = message;
@@ -141,6 +141,13 @@ ServerError.extend({
       "Raise it with `security: { maxBodySize: '10mb' }`, or " +
       "`maxBodySize: false` to disable the cap. It only bounds what is held in " +
       "memory; uploaded files stream to `uploads` and have their own limits.",
+  },
+  BODY_INVALID_JSON: {
+    status: 400,
+    message: "The request body is not valid JSON",
+    hint:
+      "The client sent `Content-Type: application/json` with a body that does " +
+      "not parse. To accept it as it comes, set `parser: 'raw'` on the route.",
   },
   BODY_INVALID_MULTIPART: {
     status: 400,

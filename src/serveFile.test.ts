@@ -127,9 +127,9 @@ describe("serving files stays inside the folder", () => {
   it("a bucket refuses an id that climbs out", async () => {
     // The bucket throws rather than reading a sibling file
     const res = await (await app()).test().get("/b/..%2F..%2Fsecret.txt");
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(404);
     // The bucket's own message names a path, so it stays out of the response
-    expect(await res.text()).toBe("Server Error");
+    expect(await res.text()).toBe("Not Found");
   });
 
   it("a bucket keeps an absolute id inside itself", async () => {

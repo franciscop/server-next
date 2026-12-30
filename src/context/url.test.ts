@@ -62,3 +62,18 @@ describe("the host under test", () => {
     expect(api.get("ws://example.com/x")).rejects.toThrow(/Only http\(s\)/);
   });
 });
+
+describe("a trailing slash", () => {
+  const api = server()
+    .get("/", (ctx) => ctx.url.href)
+    .get("/a", (ctx) => ({ path: ctx.url.pathname, ...ctx.url.query }))
+    .test();
+
+  it("is stripped from the path only", async () => {
+    const get = async (path: string) => (await api.get(path)).json();
+    expect(await get("/a/")).toEqual({ path: "/a" });
+    expect(await get("/a?to=/foo/")).toEqual({ path: "/a", to: "/foo/" });
+    expect(await get("/a/?to=/foo/")).toEqual({ path: "/a", to: "/foo/" });
+    expect(await (await api.get("/")).text()).toEndWith("/");
+  });
+});

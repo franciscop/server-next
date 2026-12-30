@@ -39,8 +39,6 @@ const SIGNATURES: Signature[] = [
   { type: "image/tiff", magic: [0x49, 0x49, 0x2a, 0x00] },
   { type: "image/tiff", magic: [0x4d, 0x4d, 0x00, 0x2a] },
   { type: "image/vnd.microsoft.icon", magic: [0x00, 0x00, 0x01, 0x00] },
-  { type: "image/avif", magic: ascii("ftypavif"), offset: 4 },
-  { type: "image/heic", magic: ascii("ftypheic"), offset: 4 },
   { type: "application/pdf", magic: ascii("%PDF-") },
   { type: "application/zip", magic: [0x50, 0x4b, 0x03, 0x04] },
   { type: "application/gzip", magic: [0x1f, 0x8b] },
@@ -50,8 +48,43 @@ const SIGNATURES: Signature[] = [
   { type: "audio/mpeg", magic: ascii("ID3") },
 ];
 
+// MP4 and its relatives share the "ftyp" box, and its brands tell them apart
+const BRANDS: [RegExp, string][] = [
+  [/^avi[fs]/, "image/avif"],
+  [/^he[iv][cmsx]/, "image/heic"],
+  [/^qt/, "video/quicktime"],
+  [/^M4[ABP]/, "audio/mp4"],
+  [/^M4V/, "video/x-m4v"],
+  [/^3g2/, "video/3gpp2"],
+  [/^3g/, "video/3gpp"],
+];
+
+const brandType = (brand: string): string | undefined =>
+  BRANDS.find(([regex]) => regex.test(brand))?.[1];
+
+function mp4Type(head: Uint8Array): string {
+  const size = new DataView(head.buffer, head.byteOffset).getUint32(0);
+  const text = String.fromCharCode(
+    ...head.subarray(0, Math.min(size, HEAD_SIZE)),
+  );
+  const main = text.slice(8, 12);
+  // Any HEIF image can use these, and then lists the specific one after them
+  if (/^m[is]f1/.test(main)) {
+    const others = text.slice(16).match(/.{4}/gs) ?? [];
+    const image = others.map(brandType).find((t) => t?.startsWith("image/"));
+    return image ?? "image/heif";
+  }
+  return brandType(main) ?? "video/mp4";
+}
+
+// WebM is a kind of Matroska, and only the name in its header differs
+const mkvType = (head: Uint8Array): string =>
+  String.fromCharCode(...head.subarray(0, HEAD_SIZE)).includes("matroska")
+    ? "video/x-matroska"
+    : "video/webm";
+
 // How many bytes are needed before any of the above can be decided
-export const HEAD_SIZE = 32;
+export const HEAD_SIZE = 64;
 
 const matches = (
   head: Uint8Array,
@@ -63,7 +96,10 @@ const matches = (
 
 export default function sniff(head: Uint8Array): string | null {
   for (const signature of SIGNATURES) {
-    if (matches(head, signature)) return signature.type;
+    if (!matches(head, signature)) continue;
+    if (signature.type === "video/mp4") return mp4Type(head);
+    if (signature.type === "video/webm") return mkvType(head);
+    return signature.type;
   }
   return null;
 }
@@ -71,7 +107,15 @@ export default function sniff(head: Uint8Array): string | null {
 // Whether a claimed type is one the signatures above can confirm. A claim we
 // could have verified but did not match is a lie; one we cannot verify at all
 // (every text format) has to be taken at face value.
-const KNOWN = new Set(SIGNATURES.map((s) => s.type));
+const KNOWN = new Set([
+  ...SIGNATURES.map((s) => s.type),
+  ...BRANDS.map(([, type]) => type),
+  "image/heif",
+  "video/x-matroska",
+  "audio/webm",
+]);
+// Old QuickTime files can lack the "ftyp" box
+KNOWN.delete("video/quicktime");
 
 export const isSniffable = (type: string): boolean =>
   KNOWN.has((type || "").split(";")[0].trim().toLowerCase());
@@ -87,11 +131,19 @@ const CONTAINED: Record<string, (type: string) => boolean> = {
     type.startsWith("application/vnd.oasis.opendocument.") ||
     type === "application/java-archive" ||
     type === "application/vnd.android.package-archive",
+  // Whether there is any video inside is not in the first bytes
+  "video/mp4": (type) => type === "audio/mp4",
+  "video/webm": (type) => type === "audio/webm",
 };
+
+const UNKNOWN = "application/octet-stream";
+
+// "text/csv", also with parameters. Clouds refuse any that is not plain ASCII.
+const TYPE = /^[\w!#$&^.+-]+\/[\w!#$&^.+-]+ *(;[\x20-\x7e]*)?$/;
 
 // What to store a file as, given what the bytes say and what the client claimed
 export function resolveType(sniffed: string | null, declared: string): string {
-  if (!sniffed) return declared;
+  if (!sniffed) return TYPE.test(declared) ? declared : UNKNOWN;
   const inside = CONTAINED[sniffed];
   const claim = (declared || "").split(";")[0].trim().toLowerCase();
   return inside?.(claim) ? claim : sniffed;

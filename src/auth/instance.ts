@@ -12,7 +12,7 @@ export default function instanceEntry(instance: AuthInstance): AuthEntry {
   const forward = (ctx: Context) =>
     instance.handler(
       new Request(ctx.url.href, {
-        method: ctx.method,
+        method: ctx.method.toUpperCase(),
         headers: ctx.headers as Record<string, string>,
         body: ctx.body as ReadableStream | undefined,
         // Required by fetch whenever a body is a stream

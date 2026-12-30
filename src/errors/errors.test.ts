@@ -1,3 +1,4 @@
+import bucket, { BucketError } from "bucket";
 import server from "..";
 import ServerError from "./index";
 
@@ -328,5 +329,65 @@ describe("message placeholders", () => {
     expect(error.message).toBe(
       'Invalid parameter "id": expected number, got "$&$`"',
     );
+  });
+});
+
+describe("errors that are easy to act on", () => {
+  it("answers malformed JSON with a 400", async () => {
+    const api = server()
+      .post("/", (ctx) => ctx.body)
+      .test();
+    const headers = { "content-type": "application/json" };
+    const [res, log] = await quiet(() => api.post("/", "{bad", { headers }));
+    expect(res.status).toBe(400);
+    expect(await res.text()).toBe("The request body is not valid JSON");
+    expect(log).toBe("");
+  });
+
+  it("logs the request and the stack of a 5xx, without the query", async () => {
+    const api = server()
+      .post("/orders", function createOrder() {
+        throw new Error("db down");
+      })
+      .test();
+    const [, log] = await quiet(() => api.post("/orders?token=abc"));
+    expect(log).toMatch(/^\[server:error\] db down \(POST \/orders\)\n\s+at /);
+    expect(log).toContain("createOrder");
+    expect(log).toContain("errors.test.ts");
+    expect(log.match(/db down/g)).toHaveLength(1);
+    expect(log).not.toContain("abc");
+  });
+
+  it("keeps what the storage answered in the log", async () => {
+    const api = server()
+      .get("/", () => {
+        const message = "S3 GET error: 403: InvalidAccessKeyId";
+        throw new BucketError(message, { provider: "S3", status: 403 });
+      })
+      .test();
+    const [res, log] = await quiet(() => api.get("/"));
+    expect(res.status).toBe(500);
+    expect(await res.text()).toBe("Server Error");
+    expect(log).toContain("InvalidAccessKeyId");
+  });
+
+  it("answers a 404 for a name that no stored file can have", async () => {
+    const photos = bucket.Memory();
+    const api = server()
+      .get("/photo/:key", (ctx) => photos.file(ctx.url.params.key))
+      .test();
+    for (const key of ["a%2F", "a%5Cb"]) {
+      const [res, log] = await quiet(() => api.get(`/photo/${key}`));
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe("Not Found");
+      expect(log).toContain("INVALID_PATH");
+    }
+  });
+
+  it("lets a ServerError leave out its message", () => {
+    const error = new ServerError("SUSPENDED", 403);
+    expect(error).toMatchObject({ code: "SUSPENDED", status: 403 });
+    expect(error.message).toBe("SUSPENDED");
+    expect(new ServerError("NOT_FOUND", 404).message).toBe("Not Found");
   });
 });

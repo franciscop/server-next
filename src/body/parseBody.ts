@@ -138,7 +138,12 @@ export default async function parseBody(
   }
   if (kind === "json") {
     const buf = await toBuffer(input, max);
-    return buf.length ? JSON.parse(buf.toString("utf-8")) : undefined;
+    if (!buf.length) return undefined;
+    try {
+      return JSON.parse(buf.toString("utf-8"));
+    } catch {
+      throw ServerError.BODY_INVALID_JSON();
+    }
   }
   if (kind === "form") {
     const buf = await toBuffer(input, max);

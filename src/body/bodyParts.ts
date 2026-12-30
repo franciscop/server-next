@@ -1,22 +1,13 @@
+import { Memory } from "bucket";
 import ServerError from "../errors";
 import type { Bucket, BucketFile } from "..";
-import createId from "../util/createId";
-import mimes from "../http/mimes";
 import sniff, { HEAD_SIZE, resolveType } from "./sniff";
 import { parseBytes } from "../util/bytes";
 import { type LimitOptions, validateFile } from "./upload";
 
-// Only for buckets that cannot name a file themselves; the last extension for
-// a type wins, so "image/jpeg" is ".jpg" rather than ".jpeg"
-const extByMime: Record<string, string> = {};
-for (const ext in mimes) extByMime[mimes[ext].split(";")[0].trim()] = ext;
-
-// A random key with the extension the type implies, matching what create()
-// would have named it
-function keyFor(type: string): string {
-  const ext = extByMime[type.split(";")[0].trim()];
-  return `${createId()}${ext ? `.${ext}` : ""}`;
-}
+// For buckets without create(): the name that one of `bucket` would pick
+const keyFor = async (type: string): Promise<string> =>
+  (await Memory().create("", { type })).path;
 
 // Best effort: a file we cannot delete is not worth failing the request over.
 // Most buckets remove(), some adapters (Bun's S3) call it delete().
@@ -75,6 +66,7 @@ type Opened = {
   // Only set when we named the file ourselves, since then a failed write
   // leaves the partial bytes behind for us to clean up
   handle?: BucketFile;
+  key?: string;
 };
 
 export type Part =
@@ -210,7 +202,7 @@ async function checkSize(
 // The bytes decide what this is: the name gets a real extension only when we
 // recognise the format, and `fileType` is checked against the truth when we
 // have it and the client's claim when we do not.
-function openFile(part: Part & { kind: "file" }): void {
+async function openFile(part: Part & { kind: "file" }): Promise<void> {
   const head = Buffer.concat(part.head);
   const sniffed = sniff(head);
   const type = resolveType(sniffed, part.declared);
@@ -235,11 +227,13 @@ function openFile(part: Part & { kind: "file" }): void {
       write: part.bucket.create(readable, write),
     };
   } else {
-    const handle = part.bucket.file(keyFor(type));
+    const key = await keyFor(type);
+    const handle = part.bucket.file(key);
     part.opened = {
       type,
       controller,
       handle,
+      key,
       write: handle.write(readable, write).then(() => handle),
     };
   }
@@ -273,7 +267,7 @@ export async function feedPart(part: Part, data: Buffer): Promise<void> {
     part.head.push(data);
     part.headSize += data.length;
     if (part.headSize < HEAD_SIZE) return;
-    openFile(part);
+    await openFile(part);
     const head = Buffer.concat(part.head);
     await push(part.opened!, head);
     part.size += head.length;
@@ -300,7 +294,7 @@ export async function endPart(
 
   // A file smaller than the head buffer never triggered the flush above
   if (!part.opened) {
-    openFile(part);
+    await openFile(part);
     const head = Buffer.concat(part.head);
     if (head.length) {
       await push(part.opened!, head);
@@ -325,7 +319,8 @@ export async function endPart(
 
   addField(body, part.name, {
     name: part.filename,
-    path: file.path,
+    // Bun's S3 files have no `path`
+    path: file.path ?? opened.key,
     type: opened.type,
     size: part.size,
   });

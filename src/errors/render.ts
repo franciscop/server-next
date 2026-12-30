@@ -24,22 +24,25 @@ const safeCode = (code: unknown): string | null =>
 const inline = (str: string) =>
   escapeHtml(str).replace(/`([^`]+)`/g, "<code>$1</code>");
 
-// What the operator needs, whatever the audience: the error itself plus the
-// hint that says how to fix it.
-function logLines(error: any): string {
+// What the operator needs, whatever the audience: the error itself, the request
+// that hit it, the hint that says how to fix it and where it was thrown. The
+// query is left out, since it can carry tokens.
+function logLines(error: any, ctx: Context): string {
   const code = error?.code ? `${error.code}: ` : "";
   const hint = error?.hint ? `\n  ${error.hint}` : "";
   const valid = safeCode(error?.code);
   const docs = valid ? `\n  ${DOCS}#${valid.toLowerCase()}` : "";
-  return `${code}${error?.message ?? error}${hint}${docs}`;
+  const at = ctx ? ` (${ctx.method.toUpperCase()} ${ctx.url.pathname})` : "";
+  // Only the frames, since the stack opens by repeating the message
+  const frames = String(error?.stack ?? "").match(/^\s+at .+$/gm) ?? [];
+  const stack = frames.map((frame) => `\n${frame}`).join("");
+  return `${code}${error?.message ?? error}${at}${hint}${docs}${stack}`;
 }
 
 // The development error page. Production never sees this: it exists so the
 // message, the hint and the docs are in front of whoever is building the app,
 // instead of in a log they have to go and find.
-function devPage(error: any, ctx: Context): string {
-  // Coerced, so nothing but a number is ever printed as one
-  const status = Number(error?.status) || 500;
+function devPage(error: any, ctx: Context, status: number): string {
   const code = safeCode(error?.code);
   const link = code ? `${DOCS}#${code.toLowerCase()}` : null;
   const title = code ?? error?.name ?? "Error";
@@ -84,15 +87,22 @@ export function defaultOnError(thrown: any, ctx: Context): Response {
   // A thrown value can carry any status: one `new Response` would refuse
   // (99, 999, 200.5) or one that would answer a failure with a success. Only
   // a real error status is honoured, and anything else is ours to own.
-  const claimed = Number(error?.status);
+  // A bucket's status is what the storage answered us, not our visitor. By name,
+  // since the app can have its own copy of `bucket`.
+  const stored = error?.name === "BucketError";
+  // No file can have this name, so there is nothing to find
+  const missing = stored && error.code === "INVALID_PATH";
+  const claimed = missing ? 404 : stored ? 500 : Number(error?.status);
   const status =
     Number.isInteger(claimed) && claimed >= 400 && claimed <= 599
       ? claimed
       : 500;
-  if (status >= 500) console.error(`[server:error] ${logLines(error)}`);
+  // A wrong name can also be a mistake in the app, so it is logged too
+  if (status >= 500 || missing)
+    console.error(`[server:error] ${logLines(error, ctx)}`);
 
   if (ctx?.platform?.production === false && wantsHtml(ctx)) {
-    return new Response(devPage(error, ctx), {
+    return new Response(devPage(error, ctx, status), {
       status,
       headers: {
         "content-type": "text/html; charset=utf-8",
@@ -104,6 +114,7 @@ export function defaultOnError(thrown: any, ctx: Context): Response {
       },
     });
   }
+  if (missing) return new Response("Not Found", { status });
   const body = status < 500 ? error?.message : "Server Error";
   return new Response(body || "Server Error", { status });
 }

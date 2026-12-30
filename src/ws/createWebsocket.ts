@@ -27,7 +27,7 @@ export default function createWebsocket(
       for (const fn of route.fns) {
         // Fire-and-forget by design, so a throwing handler must be caught here
         // or it becomes an unhandled rejection that can crash the process.
-        Promise.resolve(fn(ctx as any)).catch((error) => {
+        (async () => fn(ctx as any))().catch((error) => {
           console.error(`[server:socket] ${event} handler failed:`, error);
         });
       }

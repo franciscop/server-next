@@ -15,7 +15,7 @@ describe("exports", () => {
 
   it("export has a fetch", () => {
     expect(typeof server().fetch).toBe("function");
-    expect(typeof server().get().fetch).toBe("function");
+    expect(typeof server().get(() => {}).fetch).toBe("function");
   });
 
   it("export has the basic methods", () => {
@@ -25,8 +25,8 @@ describe("exports", () => {
   });
 
   it("export has the basic nested methods", () => {
-    expect(typeof server().get().get).toBe("function");
-    expect(typeof server().post().post).toBe("function");
+    expect(typeof server().get(() => {}).get).toBe("function");
+    expect(typeof server().post(() => {}).post).toBe("function");
     expect(typeof server().use().use).toBe("function");
   });
 

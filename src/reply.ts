@@ -35,6 +35,9 @@ type SendBody =
   | Promise<SendBody>;
 const EXPIRED = new Date(0).toUTCString();
 
+// What fetch() decodes on its own, in both Node and Bun
+const DECODED = /^(br|deflate|gzip|x-gzip|zstd)$/i;
+
 interface ResponseData {
   headers: Headers;
   status?: number;
@@ -293,12 +296,11 @@ class Reply {
       for (const cookie of headers.getSetCookie?.() ?? []) {
         merged.append("set-cookie", cookie);
       }
-      // fetch() already decoded the body, so drop a stale content-encoding
-      if (
-        body.url &&
-        /^(br|gzip)$/.test(merged.get("content-encoding") || "")
-      ) {
+      // fetch() already decoded the body but kept the headers that describe the
+      // compressed one, and its length would cut the decoded body short
+      if (body.url && DECODED.test(merged.get("content-encoding") || "")) {
         merged.delete("content-encoding");
+        merged.delete("content-length");
       }
       return new Response(body.body, {
         status: this.res.status ?? body.status,

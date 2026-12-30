@@ -9,6 +9,7 @@ import type {
   Settings,
   StandardSchemaV1,
 } from "./types";
+import { checkMiddleware, checkRoute, checkUse } from "./boot/checks";
 import { resolveUploads } from "./body/upload";
 import { resolveCache } from "./http/cache";
 
@@ -62,6 +63,13 @@ function checkParserConflict(
   }
 }
 
+// A route's options are always a literal; a router or a Response is not one
+const isPlain = (value: any): boolean => {
+  if (value === null || typeof value !== "object") return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === null || Object.getPrototypeOf(proto) === null;
+};
+
 export class Router<C extends ContextTypes = {}> {
   // Assigned by the Server subclass; a bare router has none. Declared here so
   // route registration can check options against the global config.
@@ -85,18 +93,10 @@ export class Router<C extends ContextTypes = {}> {
   // Registers one route: bakes the current middleware + the route's own
   // functions into a single flat `fns` list. A plain options object may sit
   // between the path and the handlers, and it's pulled out here.
-  handle(method: Method, pathOrFn?: any, ...rest: any[]) {
-    let path = "*";
-    if (typeof pathOrFn === "string") {
-      path = pathOrFn;
-    } else if (pathOrFn != null) {
-      rest.unshift(pathOrFn);
-    }
-
-    let options: Options = {};
-    if (rest[0] != null && typeof rest[0] !== "function") {
-      options = rest.shift();
-    }
+  handle(method: Method, ...args: any[]) {
+    const path: string = typeof args[0] === "string" ? args.shift() : "*";
+    const options: Options = isPlain(args[0]) ? args.shift() : {};
+    checkRoute(`.${method}("${path}")`, options, args);
     checkParserConflict(options, this.settings?.parser);
     resolveCache(options.cache);
     // Resolved here (once, at boot) so ctx.options.uploads is always the
@@ -107,7 +107,7 @@ export class Router<C extends ContextTypes = {}> {
 
     // Sockets are dispatched on their own and don't run the HTTP middleware
     const base = method === "socket" ? [] : this.middleware;
-    const fns = [...base, ...rest].filter((fn) => fn != null);
+    const fns = [...base, ...args];
 
     // `uploads` was just resolved above, hence the stored-route shape
     this.handlers[method].push({
@@ -129,8 +129,8 @@ export class Router<C extends ContextTypes = {}> {
     options: RO,
     ...middleware: Mids<C, Path, RO>
   ): this;
-  socket(pathOrMid?: any, optionsOrMid?: any, ...middleware: any[]) {
-    return this.handle("socket", pathOrMid, optionsOrMid, ...middleware);
+  socket(...args: any[]) {
+    return this.handle("socket", ...args);
   }
 
   get<Path extends string>(path: Path, ...middleware: Mids<C, Path>): this;
@@ -144,8 +144,8 @@ export class Router<C extends ContextTypes = {}> {
     options: RO,
     ...middleware: Mids<C, Path, RO>
   ): this;
-  get(pathOrMid?: any, optionsOrMid?: any, ...middleware: any[]) {
-    return this.handle("get", pathOrMid, optionsOrMid, ...middleware);
+  get(...args: any[]) {
+    return this.handle("get", ...args);
   }
 
   head<Path extends string>(path: Path, ...middleware: Mids<C, Path>): this;
@@ -159,8 +159,8 @@ export class Router<C extends ContextTypes = {}> {
     options: RO,
     ...middleware: Mids<C, Path, RO>
   ): this;
-  head(pathOrMid?: any, optionsOrMid?: any, ...middleware: any[]) {
-    return this.handle("head", pathOrMid, optionsOrMid, ...middleware);
+  head(...args: any[]) {
+    return this.handle("head", ...args);
   }
 
   post<Path extends string>(path: Path, ...middleware: Mids<C, Path>): this;
@@ -174,8 +174,8 @@ export class Router<C extends ContextTypes = {}> {
     options: RO,
     ...middleware: Mids<C, Path, RO>
   ): this;
-  post(pathOrMid?: any, optionsOrMid?: any, ...middleware: any[]) {
-    return this.handle("post", pathOrMid, optionsOrMid, ...middleware);
+  post(...args: any[]) {
+    return this.handle("post", ...args);
   }
 
   put<Path extends string>(path: Path, ...middleware: Mids<C, Path>): this;
@@ -189,8 +189,8 @@ export class Router<C extends ContextTypes = {}> {
     options: RO,
     ...middleware: Mids<C, Path, RO>
   ): this;
-  put(pathOrMid?: any, optionsOrMid?: any, ...middleware: any[]) {
-    return this.handle("put", pathOrMid, optionsOrMid, ...middleware);
+  put(...args: any[]) {
+    return this.handle("put", ...args);
   }
 
   patch<Path extends string>(path: Path, ...middleware: Mids<C, Path>): this;
@@ -204,8 +204,8 @@ export class Router<C extends ContextTypes = {}> {
     options: RO,
     ...middleware: Mids<C, Path, RO>
   ): this;
-  patch(pathOrMid?: any, optionsOrMid?: any, ...middleware: any[]) {
-    return this.handle("patch", pathOrMid, optionsOrMid, ...middleware);
+  patch(...args: any[]) {
+    return this.handle("patch", ...args);
   }
 
   delete<Path extends string>(path: Path, ...middleware: Mids<C, Path>): this;
@@ -219,8 +219,8 @@ export class Router<C extends ContextTypes = {}> {
     options: RO,
     ...middleware: Mids<C, Path, RO>
   ): this;
-  delete(pathOrMid?: any, optionsOrMid?: any, ...middleware: any[]) {
-    return this.handle("delete", pathOrMid, optionsOrMid, ...middleware);
+  delete(...args: any[]) {
+    return this.handle("delete", ...args);
   }
 
   options<Path extends string>(path: Path, ...middleware: Mids<C, Path>): this;
@@ -234,8 +234,8 @@ export class Router<C extends ContextTypes = {}> {
     options: RO,
     ...mid: Mids<C, Path, RO>
   ): this;
-  options(pathOrMid?: any, optionsOrMid?: any, ...middleware: any[]) {
-    return this.handle("options", pathOrMid, optionsOrMid, ...middleware);
+  options(...args: any[]) {
+    return this.handle("options", ...args);
   }
 
   // .use() takes cross-cutting middleware or a whole router to merge in. It does
@@ -244,6 +244,7 @@ export class Router<C extends ContextTypes = {}> {
   use(...middleware: Fn<C>[]): this;
   use(router: Router<any>): this;
   use(...args: any[]) {
+    checkUse(args);
     for (const arg of args) {
       if (arg instanceof Router) {
         // Merge the router's routes at the root, prepending our middleware
@@ -260,6 +261,7 @@ export class Router<C extends ContextTypes = {}> {
           }
         }
       } else {
+        checkMiddleware(arg, ".use()");
         this.middleware.push(arg);
       }
     }

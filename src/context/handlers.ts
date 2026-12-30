@@ -59,7 +59,8 @@ export const Fetchable = async (
         : undefined,
     };
     return await handleRequest(app, reqInfo);
-  } catch {
+  } catch (error) {
+    console.error("[server:error]", error);
     // Building the context itself failed (handleRequest catches its own
     // errors), so there is no ctx for onError: answer with a bare 500
     // rather than letting the rejection escape the runtime's handler.
@@ -94,11 +95,15 @@ export const Node = async (app: Server<any>) => {
           url: `${tls ? "https" : "http"}://${host}${request.url || "/"}`,
           signal: controller.signal,
           remoteAddress: request.socket.remoteAddress || "",
-          // Pull-based, so nothing leaves the socket until resolveBody reads it
-          body: (ReadableStream as unknown as StreamFrom).from(request),
+          // Pull-based, so nothing leaves the socket until resolveBody reads
+          // it. A GET or HEAD has none, as with a standard Request.
+          body: /^(GET|HEAD)$/i.test(request.method || "GET")
+            ? null
+            : (ReadableStream as unknown as StreamFrom).from(request),
         };
         out = await handleRequest(app, reqInfo);
-      } catch {
+      } catch (error) {
+        console.error("[server:error]", error);
         // Building the context itself failed (handleRequest catches its own
         // errors), so there is no ctx for onError: answer with a bare 500
         // instead of leaving the socket hanging with no response at all.

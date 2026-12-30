@@ -51,7 +51,8 @@ export default function createContext(
   const headers = parseHeaders(rawHeaders);
   const cookies = parseCookies(headers.cookie);
 
-  const url = new URL(rawUrl.replace(/\/$/, "")) as Context["url"];
+  const url = new URL(rawUrl) as Context["url"];
+  if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/$/, "");
   // A TLS-terminating proxy forwards plain HTTP, so the wire scheme and host
   // are not the visitor's. Every consumer of ctx.url depends on this being
   // right: absolute links, redirects, and the OAuth redirect_uri.

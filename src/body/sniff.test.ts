@@ -37,7 +37,25 @@ describe("sniff", () => {
     ["zip", bytes([0x50, 0x4b, 0x03, 0x04]), "application/zip"],
     ["gzip", bytes([0x1f, 0x8b]), "application/gzip"],
     ["mp4", bytes([0, 0, 0, 0x18], "ftypmp42"), "video/mp4"],
+    ["mov", bytes([0, 0, 0, 0x14], "ftypqt  "), "video/quicktime"],
+    ["m4a", bytes([0, 0, 0, 0x1c], "ftypM4A "), "audio/mp4"],
+    ["m4v", bytes([0, 0, 0, 0x1c], "ftypM4V "), "video/x-m4v"],
+    ["3gp", bytes([0, 0, 0, 0x18], "ftyp3gp4"), "video/3gpp"],
+    ["3g2", bytes([0, 0, 0, 0x18], "ftyp3g2a"), "video/3gpp2"],
+    ["avif", bytes([0, 0, 0, 0x1c], "ftypavif"), "image/avif"],
+    ["heic", bytes([0, 0, 0, 0x18], "ftypheic"), "image/heic"],
+    ["heif", bytes([0, 0, 0, 0x14], "ftypmif1"), "image/heif"],
+    [
+      "heic that says so later",
+      bytes([0, 0, 0, 0x18], "ftypmif1", [0, 0, 0, 0], "mif1heic"),
+      "image/heic",
+    ],
     ["webm", bytes([0x1a, 0x45, 0xdf, 0xa3]), "video/webm"],
+    [
+      "mkv",
+      bytes([0x1a, 0x45, 0xdf, 0xa3, 0xa3, 0x42, 0x82, 0x88], "matroska"),
+      "video/x-matroska",
+    ],
     ["ogg", bytes("OggS"), "audio/ogg"],
     ["wav", bytes("RIFF", [0, 0, 0, 0], "WAVE"), "audio/wav"],
     ["mp3 id3", bytes("ID3"), "audio/mpeg"],
@@ -48,6 +66,11 @@ describe("sniff", () => {
       expect(sniff(pad(head))).toBe(type);
     });
   }
+
+  it("ignores a brand past the end of its box", () => {
+    const head = bytes([0, 0, 0, 0x14], "ftypmif1", [0, 0, 0, 0], "mif1avif");
+    expect(sniff(pad(head))).toBe("image/heif");
+  });
 
   it("returns null for text, which has no signature", () => {
     expect(sniff(bytes("hello, world"))).toBe(null);

@@ -1,3 +1,4 @@
+import server from "..";
 import { signJwt, verifyJwt } from "./jwt";
 
 const b64url = (o: unknown) =>
@@ -77,5 +78,48 @@ describe("rotating secrets", () => {
   it("drops the old key once it is removed", async () => {
     const before = await signJwt({ sub: "123" }, previous);
     expect(await verifyJwt(before, [current])).toBe(null);
+  });
+});
+
+describe("a damaged signature", () => {
+  it("does not verify, instead of throwing", async () => {
+    const [head, body] = (await signJwt({ sub: "1" }, "key")).split(".");
+    for (const sig of ["***", "a", "ñ"]) {
+      expect(await verifyJwt(`${head}.${body}.${sig}`, "key")).toBe(null);
+    }
+  });
+
+  const damaged = async () =>
+    `${(await signJwt({ sub: "1" }, "key")).split(".").slice(0, 2).join(".")}.***`;
+
+  it("is a 401 in a bearer token", async () => {
+    const api = server({
+      secrets: "key",
+      auth: {
+        strategy: "jwt",
+        providers: { github: { clientId: "a", clientSecret: "b" } },
+      },
+    })
+      .get("/", () => "ok")
+      .test();
+    const authorization = `Bearer ${await damaged()}`;
+    const res = await api.get("/", { headers: { authorization } });
+    expect(res.status).toBe(401);
+  });
+
+  it("is cleared in a cookie, and the request goes on", async () => {
+    const api = server({
+      secrets: "key",
+      auth: {
+        strategy: "cookie",
+        providers: { github: { clientId: "a", clientSecret: "b" } },
+      },
+    })
+      .get("/", (ctx) => String(ctx.user))
+      .test();
+    const cookie = `session=${await damaged()}`;
+    const res = await api.get("/", { headers: { cookie } });
+    expect(await res.text()).toBe("undefined");
+    expect(res.headers.get("set-cookie")).toMatch(/^session=;/);
   });
 });

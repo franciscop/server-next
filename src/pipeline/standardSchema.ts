@@ -4,7 +4,9 @@
 // or the issues; it never throws, and it may be async.
 export type StandardIssue = {
   readonly message: string;
-  readonly path?: readonly (PropertyKey | { readonly key: PropertyKey })[];
+  // The `undefined`s are for apps with `exactOptionalPropertyTypes`
+  readonly path?:
+    readonly (PropertyKey | { readonly key: PropertyKey })[] | undefined;
 };
 
 export interface StandardSchemaV1<Input = unknown, Output = Input> {
@@ -20,7 +22,8 @@ export interface StandardSchemaV1<Input = unknown, Output = Input> {
           | { value: Output; issues?: undefined }
           | { issues: readonly StandardIssue[] }
         >;
-    readonly types?: { readonly input: Input; readonly output: Output };
+    readonly types?:
+      { readonly input: Input; readonly output: Output } | undefined;
   };
 }
 

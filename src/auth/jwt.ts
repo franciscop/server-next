@@ -22,8 +22,8 @@ export const unb64url = (seg: string): Uint8Array<ArrayBuffer> => {
   return bytes;
 };
 
-// The three raw segments plus the decoded header and claims, or null when the
-// token is not even shaped like a JWT. Decoding only: nothing is verified.
+// The signed segments, the signature's bytes and the decoded header and claims,
+// or null when the token is not even shaped like a JWT. Decoding only: nothing is verified.
 export const decodeJwt = (token: string) => {
   const parts = token.split(".");
   if (parts.length !== 3) return null;
@@ -32,7 +32,7 @@ export const decodeJwt = (token: string) => {
     return {
       head,
       body,
-      sig,
+      sig: unb64url(sig),
       header: JSON.parse(dec.decode(unb64url(head))) as Record<string, any>,
       claims: JSON.parse(dec.decode(unb64url(body))) as Record<string, any>,
     };
@@ -87,7 +87,7 @@ export async function verifyJwt(
     ok = await crypto.subtle.verify(
       "HMAC",
       key,
-      unb64url(t.sig),
+      t.sig,
       enc.encode(`${t.head}.${t.body}`),
     );
     if (ok) break;

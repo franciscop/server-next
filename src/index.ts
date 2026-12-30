@@ -4,6 +4,7 @@ import "./boot/polyfill";
 import config from "./boot/config";
 import createWebsocket from "./ws/createWebsocket";
 import getMachine from "./boot/getMachine";
+import { markServed, warnIfUnserved } from "./boot/unserved";
 import { assets, auth, openapi, preflight, timer } from "./middle";
 
 import { Fetchable, Node } from "./context/handlers";
@@ -54,6 +55,7 @@ export class Server<C extends ContextTypes = {}> extends Router<C> {
       // Bun serves the `export default` itself, so there's no listen callback to
       // hook, so log the startup banner here, since the port is already known.
       this.settings.log.start(`http://localhost:${this.settings.port}/`);
+      warnIfUnserved();
     }
 
     // Framework middleware is written against the untyped `Server`; `C` is
@@ -74,7 +76,10 @@ export class Server<C extends ContextTypes = {}> extends Router<C> {
 
   // Bound fields, not methods: a runtime that plucks the handler off the app
   // (`const { fetch } = app`) still gets one that knows its server.
-  fetch = (req: Request, env?: BunEnv) => Fetchable(this, req, env);
+  fetch = (req: Request, env?: BunEnv) => {
+    markServed();
+    return Fetchable(this, req, env);
+  };
   test = () => ServerTest(this);
 }
 

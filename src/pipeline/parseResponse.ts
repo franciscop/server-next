@@ -53,9 +53,22 @@ export default async function parseResponse(
   return out;
 }
 
+// Node freezes the headers of a Response.redirect() or a fetch(), and even
+// deleting a missing one throws, so those are copied to take ours.
+function writable(out: Response): Response {
+  try {
+    out.headers.delete("x-frozen");
+    return out;
+  } catch {
+    return new Response(out.body, out);
+  }
+}
+
 // Every response leaves through here exactly once, success and error alike,
 // so the error path can never silently lose a cross-cutting header again.
 export async function finalize(out: Response, ctx: Context): Promise<Response> {
+  out = writable(out);
+
   // If we have CORS, set the proper headers up; otherwise a browser can't
   // even read the status of a cross-origin request (including errors)
   applyCors(out, ctx);
