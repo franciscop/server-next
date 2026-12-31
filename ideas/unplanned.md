@@ -25,14 +25,22 @@ page. An app that needs it can use its own cookie and an `onResponse` hook.
 
 Any of them must skip `token` and `jwt`, which put the credential in the URL.
 
-## `next()` in middleware
+## A provider for passwords
 
-A middleware returns a reply or passes, and that is the whole model. With `next()`
-each one is harder to read, and forgetting it or calling it twice are classic bugs.
+`login(user.id)` signs someone in from a normal route, where you check the password.
 
-What it allows elsewhere has its own place: `onResponse` runs after every reply, and
-`onError` when something throws. Both are options since they cover the whole server,
-while `.use()` depends on where it is written.
+### Designs considered
+
+- **`providers: { password: (ctx) => user.id }`**: fits next to the others, and Server
+  has the route. But the URL, the answer and the errors are not in the code, and it
+  only covers logging in: sign-ups, codes and resets would have to pose as providers.
+- **A full one**, with sign-up, hashing, resets and emails: rebuilds Better Auth,
+  which `auth` already takes.
+- **`getToken(ctx, id)`**: full control of the answer with `token` and `jwt`, like in
+  other frameworks, but with cookies it leaves the whole cookie to the app. It could
+  still be added, to call the token something else.
+- **`ctx.login(id)`**: a method on `ctx` only for this, don't want to polute the global ctx scope only for this.
+- **`login(id).json(data)`**: it would add the `token` to an object of the app.
 
 ## Path prefixes for routers
 

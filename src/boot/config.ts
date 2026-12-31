@@ -1,5 +1,6 @@
 import parseAuth from "../auth/parse";
 import { checkOptions } from "./checks";
+import { isString, shape } from "./shape";
 import Bucket from "../body/bucket";
 import { fallbackSecrets, resolveSecrets } from "./secrets";
 import { resolveCache } from "../http/cache";
@@ -56,11 +57,21 @@ function rejectMisplacedOptions(options: Options): void {
   }
 }
 
+type OpenapiObject = Extract<Options["openapi"], object>;
+
+const checkOpenapi = shape<OpenapiObject>("openapi", {
+  path: [isString],
+  title: [isString],
+  description: [isString],
+  version: [isString],
+});
+
 // The generated spec, served at its conventional path unless told otherwise
 function resolveOpenapi(option: Options["openapi"]): Settings["openapi"] {
   if (!option) return undefined;
   if (option === true) return { path: "/openapi.json" };
   if (typeof option === "string") return { path: option };
+  checkOpenapi(option);
   return { path: "/openapi.json", ...option };
 }
 

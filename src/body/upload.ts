@@ -2,6 +2,7 @@ import ServerError from "../errors";
 import { parseBytes } from "../util/bytes";
 import { isSniffable } from "./sniff";
 import mimes from "../http/mimes";
+import { isArray, isFunction, isNumber, isString, shape } from "../boot/shape";
 import type { Context, Settings } from "../types";
 import Bucket_, { type Bucket } from "./bucket";
 
@@ -24,6 +25,16 @@ export type UploadOptions = LimitOptions & {
   bucket: string | Bucket;
   validate?: UploadValidate;
 };
+
+const checkUploads = shape<UploadOptions>("uploads", {
+  bucket: [],
+  maxFileSize: [isNumber, isString],
+  maxTotalSize: [isNumber, isString],
+  maxFiles: [isNumber],
+  minFileSize: [isNumber, isString],
+  fileType: [isArray],
+  validate: [isFunction],
+});
 
 export type UploadedFile = {
   // The filename the client sent
@@ -53,6 +64,7 @@ export function resolveUploads(
   if (up === false) return false;
   if (!up) return null;
   if (typeof up === "object" && "bucket" in up) {
+    checkUploads(up as UploadOptions);
     const {
       bucket,
       maxFileSize,

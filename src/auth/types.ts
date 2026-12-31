@@ -1,4 +1,4 @@
-import type { Context } from "../types";
+import type { Context, Cookie } from "../types";
 import type { Router } from "../router";
 
 type Awaitable<T> = T | Promise<T>;
@@ -61,7 +61,8 @@ export type RedirectOption =
 
 // A login flow we run: the routes are mounted here, the credential is ours
 export type AuthConfig<U = AuthProfile> = {
-  providers:
+  // Optional: without any, your own routes sign people in with `login()`
+  providers?:
     string | readonly string[] | Record<string, string | ProviderOptions>;
   strategy?: Strategy;
   expires?: string;
@@ -142,6 +143,12 @@ export type AuthEntry = {
   user: (ctx: AuthContext) => Promise<any>;
   domain?: string;
   routes?: () => Router;
+  // The credential for an id of the app, for `login()`. Without a cookie, it
+  // is up to the response to carry the token
+  login?: (
+    ctx: Context,
+    id: string,
+  ) => Promise<{ token: string; cookie?: Cookie }>;
 };
 
 export type AuthSettings = AuthEntry;

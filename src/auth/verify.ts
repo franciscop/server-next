@@ -2,6 +2,7 @@ import devLog from "../boot/devLog";
 import { clearOnSend } from "../http/createCookies";
 import { decodeJwt } from "./jwt";
 import ServerError from "../errors";
+import { isArray, isFunction, isString, shape } from "../boot/shape";
 import type { AuthClaims, AuthEntry, AuthVerify, Context } from "../types";
 import type { AuthContext } from "./types";
 import toArray from "../util/toArray";
@@ -59,7 +60,16 @@ function keysOf(
   return entry.keys;
 }
 
+const checkVerify = shape<AuthVerify>("auth", {
+  issuer: [isString],
+  audience: [isString, isArray],
+  cookie: [isString],
+  audienceClaim: [isString, isArray],
+  getUser: [isFunction],
+});
+
 export default function verifyEntry(options: AuthVerify): AuthEntry {
+  checkVerify(options);
   const issuer = bare(options.issuer);
   const { audience } = options;
   // Standard is `aud`, but Clerk puts the authorized party in `azp` and

@@ -179,7 +179,7 @@ export type Named = {
 // value is an issuer URL or that provider's options; every form ends up here
 // as name -> options
 function normalizeProviders(
-  given: AuthConfig["providers"],
+  given: NonNullable<AuthConfig["providers"]>,
 ): Record<string, ProviderOptions> {
   if (typeof given === "string") return { [given]: {} };
   if (Array.isArray(given)) {
@@ -215,7 +215,9 @@ const RENAMED: Record<string, string> = {
   scope: "scopes",
 };
 
-export function parseProviders(given: AuthConfig["providers"]): Named[] {
+export function parseProviders(
+  given: NonNullable<AuthConfig["providers"]>,
+): Named[] {
   const map = normalizeProviders(given);
   const list = Object.entries(map).map(([name, options]) => {
     for (const [from, to] of Object.entries(RENAMED)) {

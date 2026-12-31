@@ -1,51 +1,58 @@
-import type { Middleware, Options, RouteOptions } from "../types";
+import type { Middleware, Options, RouteOptions, RouteSchema } from "../types";
+import {
+  describe,
+  is,
+  isArray,
+  isBoolean,
+  isFalse,
+  isFunction,
+  isNumber,
+  isObject,
+  isString,
+  type Kind,
+  shape,
+} from "./shape";
 
-// Typed as records so a new option cannot be added without listing it here
-const ROOT: Record<keyof Options, true> = {
-  auth: true,
-  cache: true,
-  cors: true,
-  onError: true,
-  onResponse: true,
-  openapi: true,
-  parser: true,
-  port: true,
-  public: true,
-  secrets: true,
-  security: true,
-  uploads: true,
-};
-const ROUTE: Record<keyof RouteOptions, true> = {
-  body: true,
-  cache: true,
-  params: true,
-  parser: true,
-  query: true,
-  response: true,
-  schema: true,
-  uploads: true,
-};
+export const checkOptions = shape<Options>("server()", {
+  auth: [],
+  cache: [isString, isNumber, isFalse],
+  cors: [isBoolean, isString, isArray, isObject],
+  onError: [isFunction],
+  onResponse: [isFunction],
+  openapi: [isBoolean, isString, isObject],
+  parser: [is("auto"), is("raw"), is("stream")],
+  // Also as text, since that is what `process.env.PORT` is
+  port: [
+    isNumber,
+    ["a numeric string", (v) => typeof v === "string" && /^\d*$/.test(v)],
+  ],
+  public: [],
+  secrets: [isString, isArray],
+  security: [],
+  uploads: [],
+});
 
-function checkKeys(options: object, known: object, where: string): void {
-  for (const [key, value] of Object.entries(options)) {
-    if (value === undefined || Object.hasOwn(known, key)) continue;
-    const valid = Object.keys(known).join("`, `");
-    throw new Error(`Unknown option \`${key}\` in ${where}. Use \`${valid}\`.`);
-  }
-}
+const isSchema: Kind = [
+  "a Standard Schema, like one from zod (3.24 or later), valibot or arktype",
+  (v) => typeof v?.["~standard"]?.validate === "function",
+];
 
-// How an error names what it was given instead of what it expected
-function describe(value: unknown): string {
-  if (typeof value === "string") return `"${value}"`;
-  if (value === null || typeof value !== "object") return String(value);
-  if (Array.isArray(value)) return "an array";
-  const name = value.constructor?.name;
-  return !name || name === "Object" ? "an object" : `a ${name}`;
-}
+const checkRouteOptions = shape<RouteOptions>("a route", {
+  body: [isSchema],
+  cache: [isString, isNumber, isFalse],
+  params: [isSchema],
+  parser: [is("auto"), is("raw"), is("stream")],
+  query: [isSchema],
+  response: [isSchema],
+  schema: [isObject, isFalse],
+  uploads: [],
+});
 
-export function checkOptions(options: Options): void {
-  checkKeys(options, ROOT, "server()");
-}
+const checkRouteSchema = shape<RouteSchema>("schema", {
+  tags: [isString, isArray],
+  title: [isString],
+  description: [isString],
+});
 
 export function checkMiddleware(fn: unknown, where: string): void {
   if (typeof fn !== "function") {
@@ -76,15 +83,9 @@ export function checkRoute(
   options: RouteOptions,
   fns: Middleware[],
 ): void {
-  checkKeys(options, ROUTE, where);
-  for (const key of ["body", "query", "params", "response"] as const) {
-    const schema = options[key];
-    if (schema === undefined) continue;
-    if (typeof schema?.["~standard"]?.validate === "function") continue;
-    throw new Error(
-      `\`${key}\` in ${where} must be a Standard Schema, like one from zod ` +
-        `(3.24 or later), valibot or arktype, got ${describe(schema)}.`,
-    );
+  checkRouteOptions(options, where);
+  if (options.schema) {
+    checkRouteSchema(options.schema, `the \`schema\` of ${where}`);
   }
   if (!fns.length) throw new Error(`${where} needs a function to run.`);
   for (const fn of fns) checkMiddleware(fn, where);

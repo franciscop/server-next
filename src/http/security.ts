@@ -1,6 +1,7 @@
 import ServerError from "../errors";
 import { resolveMax } from "../body/bodyLimit";
 import setIfAbsent from "./setIfAbsent";
+import { isBoolean, isFalse, isNumber, isString, shape } from "../boot/shape";
 import type { Context, Options } from "..";
 
 // Whether the X-Forwarded-* headers can be believed, and where the client IP
@@ -28,11 +29,28 @@ export type SecurityOptions = {
   // The automatic ETag, and the 304 it allows, default on
   etag?: boolean;
   // Opt-in (off unless set):
-  csp?: boolean | string; // Content-Security-Policy
-  coop?: boolean | string; // Cross-Origin-Opener-Policy
-  corp?: boolean | string; // Cross-Origin-Resource-Policy
-  permissionsPolicy?: string; // Permissions-Policy
+  csp?: string | false; // Content-Security-Policy
+  coop?: string | false; // Cross-Origin-Opener-Policy
+  corp?: string | false; // Cross-Origin-Resource-Policy
+  permissionsPolicy?: string | false; // Permissions-Policy
 };
+
+const checkSecurity = shape<SecurityOptions>("security", {
+  trustProxy: [isBoolean, isString],
+  frameguard: [isBoolean, isString],
+  noSniff: [isBoolean],
+  referrerPolicy: [isBoolean, isString],
+  hsts: [isBoolean, isString],
+  xssProtection: [isBoolean],
+  traversalProtection: [isBoolean],
+  maxBodySize: [isNumber, isString, isFalse],
+  etag: [isBoolean],
+  // Off by default, so there is nothing that `true` could turn on
+  csp: [isString, isFalse],
+  coop: [isString, isFalse],
+  corp: [isString, isFalse],
+  permissionsPolicy: [isString, isFalse],
+});
 
 export type SecuritySettings = {
   trustProxy: TrustProxy;
@@ -62,6 +80,7 @@ export function resolveSecurity(
     );
   }
   const o = security ?? {};
+  checkSecurity(o);
 
   // `false` off, `true`/absent uses the default, a string overrides it
   const val = (v: boolean | string | undefined, def: string | null) =>
@@ -76,7 +95,7 @@ export function resolveSecurity(
     "content-security-policy": val(o.csp, null),
     "cross-origin-opener-policy": val(o.coop, null),
     "cross-origin-resource-policy": val(o.corp, null),
-    "permissions-policy": o.permissionsPolicy ?? null,
+    "permissions-policy": o.permissionsPolicy || null,
   };
 
   const headers: Record<string, string> = {};

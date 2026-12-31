@@ -11,9 +11,11 @@ import type {
 } from "../types";
 import type { AuthContext } from "./types";
 import { clearCookie } from "../http/createCookies";
+import { isArray, isFunction, isObject, isString, shape } from "../boot/shape";
 import {
   authCookie,
   credentialPayload,
+  idPayload,
   inCookie,
   issue,
   meta,
@@ -138,8 +140,28 @@ const callbackRoute =
     }
   };
 
+const checkAuth = shape<AuthConfig>("auth", {
+  providers: [isString, isArray, isObject],
+  strategy: [], // validate() has a longer explanation
+  expires: [isString],
+  domain: [isString],
+  redirect: [isString, isFunction, isObject],
+  onLogin: [isFunction],
+  getUser: [isFunction],
+  toPublicUser: [isFunction],
+  onLogout: [isFunction],
+});
+
+const checkRedirect = shape<RedirectTargets>("auth.redirect", {
+  login: [isString, isFunction],
+  logout: [isString],
+  error: [isString],
+});
+
 export default function flowEntry(config: AuthConfig): AuthEntry {
-  const list = parseProviders(config.providers);
+  checkAuth(config);
+  if (typeof config.redirect === "object") checkRedirect(config.redirect);
+  const list = config.providers ? parseProviders(config.providers) : [];
   const strategy = (config.strategy ?? "session") as Strategy;
   const expires = config.expires ?? "30d";
   validate(strategy, expires, config);
@@ -174,6 +196,15 @@ export default function flowEntry(config: AuthConfig): AuthEntry {
   return {
     name: "flow",
     domain: config.domain,
+
+    login:
+      getUser &&
+      (async (ctx, id) => {
+        const payload = await idPayload(config, strategy, ctx, id);
+        const token = await issue(ctx, payload, expires);
+        if (!inCookie(strategy)) return { token };
+        return { token, cookie: authCookie(ctx, token, expires) };
+      }),
 
     async user(ctx: AuthContext) {
       const payload = await read(ctx, strategy);

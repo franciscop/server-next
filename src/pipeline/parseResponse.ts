@@ -1,3 +1,4 @@
+import { applyLogin } from "../auth/login";
 import { applyCache } from "../http/cache";
 import { applyCors } from "../http/cors";
 import { applySecurity } from "../http/security";
@@ -48,6 +49,8 @@ export default async function parseResponse(
     out = await send(out);
   }
 
+  out = await applyLogin(out, ctx);
+
   // An event stream needs the request it answers: its abort, its idle timeout
   wireSse(out, ctx);
   return out;
@@ -82,8 +85,12 @@ export async function finalize(out: Response, ctx: Context): Promise<Response> {
 
   // A credential that can never verify again (a rotated secret, an upgrade)
   // is cleared, so a refresh starts clean instead of failing the same way
+  // Unless this response is the login that replaces it
   const stale = toClear(ctx);
-  if (stale) {
+  const replaced = out.headers
+    .getSetCookie()
+    .some((one) => one.startsWith(`${stale}=`));
+  if (stale && !replaced) {
     out.headers.append(
       "set-cookie",
       clearCookie(stale, ctx.app.settings.auth?.domain),

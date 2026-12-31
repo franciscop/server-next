@@ -156,18 +156,6 @@ if (runtime.navigator?.userAgent === "Cloudflare-Workers") {
   Object.assign(runtime.env, workers);
 }
 
-// src/body/bucket.ts
-import { FS } from "bucket";
-var isBucketFile = (value) => Boolean(value) && typeof value.stream === "function" && typeof value.bytes === "function" && typeof value.exists === "function" && typeof value.name === "string";
-function bucket(root) {
-  if (!root) return;
-  if (typeof root === "string") return FS(root);
-  if (typeof root.file === "function") return root;
-  throw new Error(
-    "Invalid bucket: pass a directory path or a `bucket` instance (with .file())"
-  );
-}
-
 // src/util/duration.ts
 var times = /^(-?(?:\d+\.?\d*|\d*\.?\d+)(?:e[-+]?\d+)?)\s*([\p{L}]*)$/iu;
 var units = /* @__PURE__ */ Object.create(null);
@@ -193,6 +181,345 @@ function parse(str) {
   return Math.round(seconds2 * parseFloat(value) * 1e3) / 1e3;
 }
 
+// src/http/createCookies.ts
+var EXPIRED = (/* @__PURE__ */ new Date(0)).toUTCString();
+function normalizeExpires(expires) {
+  if (expires instanceof Date) return expires.toUTCString();
+  if (typeof expires === "string" && expires.includes(":")) return expires;
+  const seconds2 = parse(expires);
+  if (seconds2 === null) {
+    throw new Error(`Invalid cookie \`expires\`: "${expires}"`);
+  }
+  if (seconds2 === 0) return EXPIRED;
+  return new Date(Date.now() + seconds2 * 1e3).toUTCString();
+}
+var clearCookie = (name, domain) => `${name}=; Path=/; Max-Age=0; HttpOnly${domain ? `; Domain=${domain}` : ""}`;
+var pendingClear = /* @__PURE__ */ new WeakMap();
+var clearOnSend = (ctx, name) => {
+  pendingClear.set(ctx, name);
+};
+var toClear = (ctx) => pendingClear.get(ctx);
+function createCookies(key, val) {
+  if (val.value === null) val.expires = EXPIRED;
+  const { value, path, domain, expires, maxAge, httpOnly, secure, sameSite } = val;
+  let str = `${key}=${encodeURIComponent(value ?? "")};Path=${path || "/"}`;
+  if (domain) str += `;Domain=${domain}`;
+  if (expires !== void 0 && expires !== null)
+    str += `;Expires=${normalizeExpires(expires)}`;
+  if (typeof maxAge === "number") str += `;Max-Age=${maxAge}`;
+  if (httpOnly) str += ";HttpOnly";
+  if (secure) str += ";Secure";
+  if (sameSite) str += `;SameSite=${sameSite}`;
+  return str;
+}
+
+// src/http/setIfAbsent.ts
+function setIfAbsent(headers2, key, value) {
+  if (value && !headers2.has(key)) headers2.set(key, value);
+}
+
+// src/boot/devLog.ts
+function devLog(scope, message) {
+  if (env.NODE_ENV !== "development") return;
+  console.log(`[server:${scope}] ${message}`);
+}
+
+// src/util/toArray.ts
+function toArray(value) {
+  if (value == null) return [];
+  return Array.isArray(value) ? [...value] : [value];
+}
+
+// src/auth/jwt.ts
+var enc = new TextEncoder();
+var dec = new TextDecoder();
+var b64url = (data) => {
+  const bytes = typeof data === "string" ? enc.encode(data) : data;
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+var unb64url = (seg) => {
+  let b64 = seg.replace(/-/g, "+").replace(/_/g, "/");
+  b64 += "=".repeat((4 - b64.length % 4) % 4);
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+};
+var decodeJwt = (token) => {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [head, body, sig] = parts;
+  try {
+    return {
+      head,
+      body,
+      sig: unb64url(sig),
+      header: JSON.parse(dec.decode(unb64url(head))),
+      claims: JSON.parse(dec.decode(unb64url(body)))
+    };
+  } catch {
+    return null;
+  }
+};
+var hmacKey = (secret) => crypto.subtle.importKey(
+  "raw",
+  enc.encode(secret),
+  { name: "HMAC", hash: "SHA-256" },
+  false,
+  ["sign", "verify"]
+);
+async function signJwt(payload, secret, expires) {
+  const now = Math.floor(Date.now() / 1e3);
+  const claims2 = {
+    iat: now,
+    ...expires ? { exp: now + expires } : {},
+    ...payload
+  };
+  const head = b64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const body = b64url(JSON.stringify(claims2));
+  const data = `${head}.${body}`;
+  const key = await hmacKey(secret);
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(data));
+  return `${data}.${b64url(new Uint8Array(sig))}`;
+}
+async function verifyJwt(token, secret) {
+  const t = decodeJwt(token);
+  if (!t) return null;
+  if (t.header?.alg !== "HS256") return null;
+  let ok = false;
+  for (const candidate of toArray(secret)) {
+    const key = await hmacKey(candidate);
+    ok = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      t.sig,
+      enc.encode(`${t.head}.${t.body}`)
+    );
+    if (ok) break;
+  }
+  if (!ok) return null;
+  const payload = t.claims;
+  if (payload?.exp && Math.floor(Date.now() / 1e3) >= payload.exp) return null;
+  return payload;
+}
+
+// src/auth/credential.ts
+var NAME = "session";
+var inCookie = (s) => s === "session" || s === "cookie";
+var isSigned = (s) => s === "cookie" || s === "jwt";
+function seconds(expires) {
+  const value = Math.round(parse(expires) ?? 0);
+  if (value <= 0) throw new Error(`Invalid \`expires\`: "${expires}"`);
+  return value;
+}
+var looksLikeOurs = (token) => decodeJwt(token)?.header?.alg === "HS256";
+var authCookie = (ctx, value, expires) => ({
+  value,
+  path: "/",
+  domain: ctx.app.settings.auth?.domain,
+  expires,
+  httpOnly: true,
+  secure: ctx.platform.production,
+  sameSite: "Lax"
+});
+var bearer = (ctx) => {
+  const header = ctx.headers.authorization;
+  if (!header) return;
+  const [type2, token] = header.trim().split(" ");
+  if (type2?.toLowerCase() !== "bearer") return;
+  if (!token) throw errors_default.AUTH_INVALID_HEADER({ type: type2 });
+  return token;
+};
+async function read(ctx, strategy) {
+  const token = inCookie(strategy) ? ctx.cookies[NAME] : bearer(ctx);
+  if (!token) return;
+  const payload = await verifyJwt(token, ctx.options.secrets);
+  if (!payload) {
+    if (!inCookie(strategy)) throw errors_default.AUTH_INVALID_TOKEN();
+    clearOnSend(ctx, NAME);
+    devLog(
+      "auth",
+      looksLikeOurs(token) ? "discarded a session cookie signed with a key that is not in SECRETS. If you rotated it, keep the previous value: secrets: [current, previous]" : "discarded a session cookie that was not issued by this app"
+    );
+    return;
+  }
+  return payload;
+}
+var meta = (payload, strategy) => ({
+  issuedAt: new Date(payload.iat * 1e3),
+  expiresAt: payload.exp ? new Date(payload.exp * 1e3) : void 0,
+  strategy,
+  provider: payload.provider
+});
+var issue = (ctx, payload, expires) => signJwt(payload, ctx.options.secrets[0], seconds(expires));
+function validate(strategy, expires, config2) {
+  if (!["session", "cookie", "token", "jwt"].includes(strategy)) {
+    throw new Error(
+      `Unknown strategy "${strategy}"; it takes 'session', 'cookie', 'token' or 'jwt'.`
+    );
+  }
+  seconds(expires);
+  const { providers: providers2, onLogin, getUser, toPublicUser } = config2;
+  if (onLogin && !providers2) {
+    throw new Error(
+      "`onLogin` only runs for `providers`, and there are none. With your own login route, do it there before `login(user.id)`."
+    );
+  }
+  if (providers2 && getUser && !onLogin) {
+    throw new Error(
+      "`providers` with a `getUser` need an `onLogin`: something has to turn the profile into the id that it receives."
+    );
+  }
+  if (onLogin && !getUser) {
+    throw new Error(
+      "`onLogin` needs a `getUser`: something has to resolve the id it returns."
+    );
+  }
+  if (isSigned(strategy)) {
+    if (getUser && !toPublicUser) {
+      throw new Error(
+        `The \`${strategy}\` strategy signs the user into the credential, so it needs a \`toPublicUser\` to say what goes in. Signing the whole row would publish whatever else is on it.`
+      );
+    }
+  } else if (!getUser) {
+    throw new Error(
+      `The \`${strategy}\` strategy puts an id in the credential, so it needs a \`getUser\` to resolve it. With no database, use \`cookie\` or \`jwt\`.`
+    );
+  }
+}
+var publicProfile = ({
+  id,
+  provider,
+  email,
+  emailVerified,
+  name,
+  username,
+  avatar
+}) => ({
+  id,
+  provider,
+  email,
+  emailVerified,
+  name,
+  username,
+  avatar
+});
+async function idPayload({ getUser, toPublicUser }, strategy, ctx, id) {
+  if (!isSigned(strategy)) return { sub: id };
+  const user = await getUser(id, ctx);
+  if (user === void 0 || user === null) {
+    throw new Error(`getUser returned nothing for the id "${id}" signing in`);
+  }
+  return { user: await toPublicUser(user) };
+}
+async function credentialPayload(config2, strategy, ctx, profile) {
+  const { onLogin, getUser } = config2;
+  if (!getUser) return { user: publicProfile(profile) };
+  const id = await onLogin(profile, ctx);
+  if (id === void 0 || id === null) {
+    throw new Error("`onLogin` must return the id the credential points at");
+  }
+  return idPayload(config2, strategy, ctx, String(id));
+}
+
+// src/auth/login.ts
+var logins = /* @__PURE__ */ new WeakMap();
+async function applyLogin(res, ctx) {
+  const login2 = logins.get(res);
+  if (!login2) return res;
+  const issue2 = ctx.app.settings.auth?.login;
+  if (!issue2) {
+    throw new Error(
+      "`login()` needs `auth: { getUser }`, to turn the id back into your user on the next requests."
+    );
+  }
+  const { id, data, redirect: redirect2 } = login2;
+  const { token, cookie } = await issue2(ctx, id);
+  if (!cookie && data && "token" in data) {
+    throw new Error("`token` in the data of `login()` is reserved, rename it.");
+  }
+  const { status: status2, headers: headers2 } = res;
+  setIfAbsent(headers2, "cache-control", "no-store");
+  if (cookie) headers2.append("set-cookie", createCookies(NAME, cookie));
+  if (redirect2) {
+    if (!cookie) {
+      headers2.set("location", `${headers2.get("location")}#token=${token}`);
+    }
+    return new Response(null, { status: status2, headers: headers2 });
+  }
+  const body = cookie ? data : { token, ...data };
+  if (!body) return new Response(null, { status: status2, headers: headers2 });
+  if ([204, 205, 304].includes(status2)) {
+    throw new Error(
+      `A ${status2} has no body, and \`login()\` has to send one here.`
+    );
+  }
+  setIfAbsent(headers2, "content-type", "application/json");
+  return new Response(JSON.stringify(body), { status: status2, headers: headers2 });
+}
+
+// src/boot/shape.ts
+var isString = ["a string", (v) => typeof v === "string"];
+var isNumber = [
+  "a number",
+  (v) => typeof v === "number" && !Number.isNaN(v)
+];
+var isBoolean = ["true or false", (v) => typeof v === "boolean"];
+var isTrue = ["true", (v) => v === true];
+var isFalse = ["false", (v) => v === false];
+var isFunction = ["a function", (v) => typeof v === "function"];
+var isArray = ["an array", Array.isArray];
+var isObject = [
+  "an object",
+  (v) => typeof v === "object" && v !== null && !Array.isArray(v)
+];
+var is = (text) => [`"${text}"`, (v) => v === text];
+function describe(value) {
+  if (typeof value === "string") return `"${value}"`;
+  if (typeof value === "function") return "a function";
+  if (value === null || typeof value !== "object") return String(value);
+  if (Array.isArray(value)) return "an array";
+  const name = value.constructor?.name;
+  return !name || name === "Object" ? "an object" : `a ${name}`;
+}
+function shape(name, kinds) {
+  const list = Object.entries(kinds);
+  return (options, where = `\`${name}\``) => {
+    for (const [key, value] of Object.entries(options)) {
+      if (value === void 0 || Object.hasOwn(kinds, key)) continue;
+      const valid = Object.keys(kinds).join("`, `");
+      throw new Error(
+        `Unknown option \`${key}\` in ${where}. Use \`${valid}\`.`
+      );
+    }
+    for (const [key, accepted] of list) {
+      const value = options[key];
+      if (value === void 0 || !accepted.length) continue;
+      if (accepted.some(([, test]) => test(value))) continue;
+      const names = accepted.map(([one]) => one);
+      const last = names.pop();
+      const expected = names.length ? `${names.join(", ")} or ${last}` : last;
+      throw new Error(
+        `\`${key}\` in ${where} must be ${expected}, got ${describe(value)}.`
+      );
+    }
+  };
+}
+
+// src/body/bucket.ts
+import { FS } from "bucket";
+var isBucketFile = (value) => Boolean(value) && typeof value.stream === "function" && typeof value.bytes === "function" && typeof value.exists === "function" && typeof value.name === "string";
+function bucket(root) {
+  if (!root) return;
+  if (typeof root === "string") return FS(root);
+  if (typeof root.file === "function") return root;
+  throw new Error(
+    "Invalid bucket: pass a directory path or a `bucket` instance (with .file())"
+  );
+}
+
 // src/http/etag.ts
 function etag(bytes) {
   let h = 2166136261;
@@ -211,11 +538,6 @@ function fileTag(path, size, modified) {
 function hasTag(known = "", tag) {
   const bare2 = (value) => value.trim().replace(/^W\//, "");
   return String(known).split(",").map(bare2).includes(bare2(tag));
-}
-
-// src/http/setIfAbsent.ts
-function setIfAbsent(headers2, key, value) {
-  if (value && !headers2.has(key)) headers2.set(key, value);
 }
 
 // src/http/cache.ts
@@ -258,38 +580,6 @@ async function applyCache(out, ctx) {
   headers2.set("etag", tag);
   if (hasTag(known, tag)) return notModified(headers2);
   return new Response(bytes, { status: 200, headers: headers2 });
-}
-
-// src/http/createCookies.ts
-var EXPIRED = (/* @__PURE__ */ new Date(0)).toUTCString();
-function normalizeExpires(expires) {
-  if (expires instanceof Date) return expires.toUTCString();
-  if (typeof expires === "string" && expires.includes(":")) return expires;
-  const seconds2 = parse(expires);
-  if (seconds2 === null) {
-    throw new Error(`Invalid cookie \`expires\`: "${expires}"`);
-  }
-  if (seconds2 === 0) return EXPIRED;
-  return new Date(Date.now() + seconds2 * 1e3).toUTCString();
-}
-var clearCookie = (name, domain) => `${name}=; Path=/; Max-Age=0; HttpOnly${domain ? `; Domain=${domain}` : ""}`;
-var pendingClear = /* @__PURE__ */ new WeakMap();
-var clearOnSend = (ctx, name) => {
-  pendingClear.set(ctx, name);
-};
-var toClear = (ctx) => pendingClear.get(ctx);
-function createCookies(key, val) {
-  if (val.value === null) val.expires = EXPIRED;
-  const { value, path, domain, expires, maxAge, httpOnly, secure, sameSite } = val;
-  let str = `${key}=${encodeURIComponent(value ?? "")};Path=${path || "/"}`;
-  if (domain) str += `;Domain=${domain}`;
-  if (expires !== void 0 && expires !== null)
-    str += `;Expires=${normalizeExpires(expires)}`;
-  if (typeof maxAge === "number") str += `;Max-Age=${maxAge}`;
-  if (httpOnly) str += ";HttpOnly";
-  if (secure) str += ";Secure";
-  if (sameSite) str += `;SameSite=${sameSite}`;
-  return str;
 }
 
 // src/http/mimes.ts
@@ -407,6 +697,22 @@ var resolveMax = (max) => max === false ? INF : parseBytes(max == null ? DEFAULT
 var tooLarge = (max) => errors_default.BODY_TOO_LARGE({ limit: formatBytes(max) });
 
 // src/http/security.ts
+var checkSecurity = shape("security", {
+  trustProxy: [isBoolean, isString],
+  frameguard: [isBoolean, isString],
+  noSniff: [isBoolean],
+  referrerPolicy: [isBoolean, isString],
+  hsts: [isBoolean, isString],
+  xssProtection: [isBoolean],
+  traversalProtection: [isBoolean],
+  maxBodySize: [isNumber, isString, isFalse],
+  etag: [isBoolean],
+  // Off by default, so there is nothing that `true` could turn on
+  csp: [isString, isFalse],
+  coop: [isString, isFalse],
+  corp: [isString, isFalse],
+  permissionsPolicy: [isString, isFalse]
+});
 function resolveSecurity(security) {
   if (typeof (security ?? {}) !== "object") {
     throw new Error(
@@ -414,6 +720,7 @@ function resolveSecurity(security) {
     );
   }
   const o = security ?? {};
+  checkSecurity(o);
   const val = (v, def) => v === false ? null : v === true || v == null ? def : v;
   const map = {
     "x-frame-options": val(o.frameguard, "SAMEORIGIN"),
@@ -424,7 +731,7 @@ function resolveSecurity(security) {
     "content-security-policy": val(o.csp, null),
     "cross-origin-opener-policy": val(o.coop, null),
     "cross-origin-resource-policy": val(o.corp, null),
-    "permissions-policy": o.permissionsPolicy ?? null
+    "permissions-policy": o.permissionsPolicy || null
   };
   const headers2 = {};
   for (const key in map) {
@@ -469,7 +776,7 @@ function isReadableStream(obj) {
 }
 
 // src/util/iteratorToReadable.ts
-var enc = new TextEncoder();
+var enc2 = new TextEncoder();
 function iteratorToReadable(iterable) {
   const iterator = iterable[Symbol.asyncIterator]?.() ?? iterable[Symbol.iterator]();
   let cancelled = false;
@@ -483,7 +790,7 @@ function iteratorToReadable(iterable) {
           return;
         }
         controller.enqueue(
-          value instanceof Uint8Array ? value : enc.encode(typeof value === "string" ? value : String(value))
+          value instanceof Uint8Array ? value : enc2.encode(typeof value === "string" ? value : String(value))
         );
       } catch (err) {
         controller.error(err);
@@ -634,6 +941,7 @@ var Reply = class _Reply {
   res;
   // The type came from download()'s name, so a file's own type replaces it
   guessed = false;
+  pending;
   constructor() {
     this.res = {
       headers: new Headers()
@@ -695,13 +1003,39 @@ var Reply = class _Reply {
     if (typeof value !== "object") return this.cookies(key, { value });
     return this.headers("set-cookie", createCookies(key, value));
   }
+  // Signs someone in: sends the credential that `auth` reads afterwards. The
+  // data is only answered, never stored in it.
+  login(id, data) {
+    const valid = ["string", "number", "bigint"].includes(typeof id);
+    if (!valid || id === "" || Number.isNaN(id)) {
+      throw new Error(
+        `\`login()\` needs the id of a user, got ${describe(id)}`
+      );
+    }
+    if (data !== void 0 && (!data || data.constructor !== Object)) {
+      throw new Error(
+        `The data of \`login()\` must be a plain object, got ${describe(data)}`
+      );
+    }
+    this.pending = { id: String(id), data };
+    return this;
+  }
+  // login() sends the body, so a second one would replace it
+  checkBody(name) {
+    if (!this.pending) return;
+    throw new Error(
+      `\`.${name}()\` cannot follow \`login()\`. To send data, use its second argument: \`login(user.id, { name: user.name })\`.`
+    );
+  }
   json(body) {
+    this.checkBody("json");
     if (body === void 0) body = null;
     setIfAbsent(this.res.headers, "content-type", "application/json");
     return this.send(JSON.stringify(body));
   }
   // Server-sent events: an open stream the start callback pushes into
   sse(start) {
+    this.checkBody("sse");
     const { status: status2 = 200, headers: headers2 } = this.res;
     setIfAbsent(headers2, "content-type", "text/event-stream");
     setIfAbsent(headers2, "cache-control", "no-cache");
@@ -711,6 +1045,12 @@ var Reply = class _Reply {
   redirect(path) {
     this.headers("location", path);
     if (this.res.status == null) this.res.status = 302;
+    if (this.pending) {
+      if (this.pending.data) {
+        throw new Error("A redirect cannot send the data of `login()`.");
+      }
+      this.pending.redirect = true;
+    }
     return this.send();
   }
   // A type set explicitly wins over the file's; an unknown one sets nothing
@@ -719,6 +1059,7 @@ var Reply = class _Reply {
     return explicit ? this : this.type(type2);
   }
   async file(path, { name, seek } = {}) {
+    this.checkBody("file");
     if (name) {
       const current = this.res.headers.get("content-disposition");
       const saved = /^attachment/i.test(current || "");
@@ -766,6 +1107,12 @@ var Reply = class _Reply {
   // routes await whatever they return, so this is invisible in normal use.
   async send(input = "") {
     const { status: status2 = 200, headers: headers2 } = this.res;
+    if (this.pending) {
+      if (input !== "") this.checkBody("send");
+      const res = new Response(null, { status: status2, headers: headers2 });
+      logins.set(res, this.pending);
+      return res;
+    }
     let body = input;
     if (status2 === 101 || status2 === 204 || status2 === 205 || status2 === 304) {
       return new Response(null, { status: status2, headers: headers2 });
@@ -796,10 +1143,13 @@ var Reply = class _Reply {
         merged.delete("content-encoding");
         merged.delete("content-length");
       }
-      return new Response(body.body, {
+      const res = new Response(body.body, {
         status: this.res.status ?? body.status,
         headers: merged
       });
+      const login2 = logins.get(body);
+      if (login2) logins.set(res, login2);
+      return res;
     }
     if (isBucketFile(body)) {
       return this.file(body);
@@ -814,6 +1164,7 @@ var type = (...args) => r().type(...args);
 var cache = (...args) => r().cache(...args);
 var download = (...args) => r().download(...args);
 var cookies = (...args) => r().cookies(...args);
+var login = (...args) => r().login(...args);
 var send = (...args) => r().send(...args);
 var json = (...args) => r().json(...args);
 var file = (...args) => r().file(...args);
@@ -821,47 +1172,43 @@ var redirect = (...args) => r().redirect(...args);
 var sse = (...args) => r().sse(...args);
 
 // src/boot/checks.ts
-var ROOT = {
-  auth: true,
-  cache: true,
-  cors: true,
-  onError: true,
-  onResponse: true,
-  openapi: true,
-  parser: true,
-  port: true,
-  public: true,
-  secrets: true,
-  security: true,
-  uploads: true
-};
-var ROUTE = {
-  body: true,
-  cache: true,
-  params: true,
-  parser: true,
-  query: true,
-  response: true,
-  schema: true,
-  uploads: true
-};
-function checkKeys(options, known, where) {
-  for (const [key, value] of Object.entries(options)) {
-    if (value === void 0 || Object.hasOwn(known, key)) continue;
-    const valid = Object.keys(known).join("`, `");
-    throw new Error(`Unknown option \`${key}\` in ${where}. Use \`${valid}\`.`);
-  }
-}
-function describe(value) {
-  if (typeof value === "string") return `"${value}"`;
-  if (value === null || typeof value !== "object") return String(value);
-  if (Array.isArray(value)) return "an array";
-  const name = value.constructor?.name;
-  return !name || name === "Object" ? "an object" : `a ${name}`;
-}
-function checkOptions(options) {
-  checkKeys(options, ROOT, "server()");
-}
+var checkOptions = shape("server()", {
+  auth: [],
+  cache: [isString, isNumber, isFalse],
+  cors: [isBoolean, isString, isArray, isObject],
+  onError: [isFunction],
+  onResponse: [isFunction],
+  openapi: [isBoolean, isString, isObject],
+  parser: [is("auto"), is("raw"), is("stream")],
+  // Also as text, since that is what `process.env.PORT` is
+  port: [
+    isNumber,
+    ["a numeric string", (v) => typeof v === "string" && /^\d*$/.test(v)]
+  ],
+  public: [],
+  secrets: [isString, isArray],
+  security: [],
+  uploads: []
+});
+var isSchema = [
+  "a Standard Schema, like one from zod (3.24 or later), valibot or arktype",
+  (v) => typeof v?.["~standard"]?.validate === "function"
+];
+var checkRouteOptions = shape("a route", {
+  body: [isSchema],
+  cache: [isString, isNumber, isFalse],
+  params: [isSchema],
+  parser: [is("auto"), is("raw"), is("stream")],
+  query: [isSchema],
+  response: [isSchema],
+  schema: [isObject, isFalse],
+  uploads: []
+});
+var checkRouteSchema = shape("schema", {
+  tags: [isString, isArray],
+  title: [isString],
+  description: [isString]
+});
 function checkMiddleware(fn, where) {
   if (typeof fn !== "function") {
     throw new Error(`${where} takes functions, got ${describe(fn)}.`);
@@ -879,14 +1226,9 @@ function checkUse(args) {
   );
 }
 function checkRoute(where, options, fns) {
-  checkKeys(options, ROUTE, where);
-  for (const key of ["body", "query", "params", "response"]) {
-    const schema = options[key];
-    if (schema === void 0) continue;
-    if (typeof schema?.["~standard"]?.validate === "function") continue;
-    throw new Error(
-      `\`${key}\` in ${where} must be a Standard Schema, like one from zod (3.24 or later), valibot or arktype, got ${describe(schema)}.`
-    );
+  checkRouteOptions(options, where);
+  if (options.schema) {
+    checkRouteSchema(options.schema, `the \`schema\` of ${where}`);
   }
   if (!fns.length) throw new Error(`${where} needs a function to run.`);
   for (const fn of fns) checkMiddleware(fn, where);
@@ -986,6 +1328,15 @@ function resolveType(sniffed, declared) {
 }
 
 // src/body/upload.ts
+var checkUploads = shape("uploads", {
+  bucket: [],
+  maxFileSize: [isNumber, isString],
+  maxTotalSize: [isNumber, isString],
+  maxFiles: [isNumber],
+  minFileSize: [isNumber, isString],
+  fileType: [isArray],
+  validate: [isFunction]
+});
 var DEFAULT_FILE_SIZE = "10mb";
 var DEFAULT_TOTAL_SIZE = "100mb";
 var DEFAULT_FILES = 100;
@@ -993,6 +1344,7 @@ function resolveUploads(up) {
   if (up === false) return false;
   if (!up) return null;
   if (typeof up === "object" && "bucket" in up) {
+    checkUploads(up);
     const {
       bucket: bucket2,
       maxFileSize,
@@ -1151,201 +1503,6 @@ var Router = class _Router {
 };
 function router() {
   return new Router();
-}
-
-// src/boot/devLog.ts
-function devLog(scope, message) {
-  if (env.NODE_ENV !== "development") return;
-  console.log(`[server:${scope}] ${message}`);
-}
-
-// src/util/toArray.ts
-function toArray(value) {
-  if (value == null) return [];
-  return Array.isArray(value) ? [...value] : [value];
-}
-
-// src/auth/jwt.ts
-var enc2 = new TextEncoder();
-var dec = new TextDecoder();
-var b64url = (data) => {
-  const bytes = typeof data === "string" ? enc2.encode(data) : data;
-  let bin = "";
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-};
-var unb64url = (seg) => {
-  let b64 = seg.replace(/-/g, "+").replace(/_/g, "/");
-  b64 += "=".repeat((4 - b64.length % 4) % 4);
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-};
-var decodeJwt = (token) => {
-  const parts = token.split(".");
-  if (parts.length !== 3) return null;
-  const [head, body, sig] = parts;
-  try {
-    return {
-      head,
-      body,
-      sig: unb64url(sig),
-      header: JSON.parse(dec.decode(unb64url(head))),
-      claims: JSON.parse(dec.decode(unb64url(body)))
-    };
-  } catch {
-    return null;
-  }
-};
-var hmacKey = (secret) => crypto.subtle.importKey(
-  "raw",
-  enc2.encode(secret),
-  { name: "HMAC", hash: "SHA-256" },
-  false,
-  ["sign", "verify"]
-);
-async function signJwt(payload, secret, expires) {
-  const now = Math.floor(Date.now() / 1e3);
-  const claims2 = {
-    iat: now,
-    ...expires ? { exp: now + expires } : {},
-    ...payload
-  };
-  const head = b64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-  const body = b64url(JSON.stringify(claims2));
-  const data = `${head}.${body}`;
-  const key = await hmacKey(secret);
-  const sig = await crypto.subtle.sign("HMAC", key, enc2.encode(data));
-  return `${data}.${b64url(new Uint8Array(sig))}`;
-}
-async function verifyJwt(token, secret) {
-  const t = decodeJwt(token);
-  if (!t) return null;
-  if (t.header?.alg !== "HS256") return null;
-  let ok = false;
-  for (const candidate of toArray(secret)) {
-    const key = await hmacKey(candidate);
-    ok = await crypto.subtle.verify(
-      "HMAC",
-      key,
-      t.sig,
-      enc2.encode(`${t.head}.${t.body}`)
-    );
-    if (ok) break;
-  }
-  if (!ok) return null;
-  const payload = t.claims;
-  if (payload?.exp && Math.floor(Date.now() / 1e3) >= payload.exp) return null;
-  return payload;
-}
-
-// src/auth/credential.ts
-var NAME = "session";
-var inCookie = (s) => s === "session" || s === "cookie";
-var isSigned = (s) => s === "cookie" || s === "jwt";
-function seconds(expires) {
-  const value = Math.round(parse(expires) ?? 0);
-  if (value <= 0) throw new Error(`Invalid \`expires\`: "${expires}"`);
-  return value;
-}
-var looksLikeOurs = (token) => decodeJwt(token)?.header?.alg === "HS256";
-var authCookie = (ctx, value, expires) => ({
-  value,
-  path: "/",
-  domain: ctx.app.settings.auth?.domain,
-  expires,
-  httpOnly: true,
-  secure: ctx.platform.production,
-  sameSite: "Lax"
-});
-var bearer = (ctx) => {
-  const header = ctx.headers.authorization;
-  if (!header) return;
-  const [type2, token] = header.trim().split(" ");
-  if (type2?.toLowerCase() !== "bearer") return;
-  if (!token) throw errors_default.AUTH_INVALID_HEADER({ type: type2 });
-  return token;
-};
-async function read(ctx, strategy) {
-  const token = inCookie(strategy) ? ctx.cookies[NAME] : bearer(ctx);
-  if (!token) return;
-  const payload = await verifyJwt(token, ctx.options.secrets);
-  if (!payload) {
-    if (!inCookie(strategy)) throw errors_default.AUTH_INVALID_TOKEN();
-    clearOnSend(ctx, NAME);
-    devLog(
-      "auth",
-      looksLikeOurs(token) ? "discarded a session cookie signed with a key that is not in SECRETS. If you rotated it, keep the previous value: secrets: [current, previous]" : "discarded a session cookie that was not issued by this app"
-    );
-    return;
-  }
-  return payload;
-}
-var meta = (payload, strategy) => ({
-  issuedAt: new Date(payload.iat * 1e3),
-  expiresAt: payload.exp ? new Date(payload.exp * 1e3) : void 0,
-  strategy,
-  provider: payload.provider
-});
-var issue = (ctx, payload, expires) => signJwt(payload, ctx.options.secrets[0], seconds(expires));
-function validate(strategy, expires, config2) {
-  if (!["session", "cookie", "token", "jwt"].includes(strategy)) {
-    throw new Error(
-      `Unknown strategy "${strategy}"; it takes 'session', 'cookie', 'token' or 'jwt'.`
-    );
-  }
-  seconds(expires);
-  const { onLogin, getUser, toPublicUser } = config2;
-  if (onLogin && !getUser) {
-    throw new Error(
-      "`onLogin` needs a `getUser`: something has to resolve the id it returns."
-    );
-  }
-  if (isSigned(strategy)) {
-    if (getUser && !toPublicUser) {
-      throw new Error(
-        `The \`${strategy}\` strategy signs the user into the credential, so it needs a \`toPublicUser\` to say what goes in. Signing the whole row would publish whatever else is on it.`
-      );
-    }
-  } else if (!getUser) {
-    throw new Error(
-      `The \`${strategy}\` strategy puts an id in the credential, so it needs a \`getUser\` to resolve it. With no database, use \`cookie\` or \`jwt\`.`
-    );
-  }
-}
-var publicProfile = ({
-  id,
-  provider,
-  email,
-  emailVerified,
-  name,
-  username,
-  avatar
-}) => ({
-  id,
-  provider,
-  email,
-  emailVerified,
-  name,
-  username,
-  avatar
-});
-async function credentialPayload(config2, strategy, ctx, profile) {
-  const { onLogin, getUser, toPublicUser } = config2;
-  if (!getUser) return { user: publicProfile(profile) };
-  const id = await onLogin(profile, ctx);
-  if (id === void 0 || id === null) {
-    throw new Error("`onLogin` must return the id the credential points at");
-  }
-  if (!isSigned(strategy)) return { sub: String(id) };
-  const user = await getUser(String(id), ctx);
-  if (user === void 0 || user === null) {
-    throw new Error(
-      `getUser returned nothing for the id "${id}" that onLogin just returned`
-    );
-  }
-  return { user: await toPublicUser(user) };
 }
 
 // src/auth/providers/index.ts
@@ -1804,8 +1961,27 @@ var callbackRoute = ({ name, options, provider }, redirects, finish) => async (c
     return spendState(await errorRedirect(redirects, ctx, code), ctx);
   }
 };
+var checkAuth = shape("auth", {
+  providers: [isString, isArray, isObject],
+  strategy: [],
+  // validate() has a longer explanation
+  expires: [isString],
+  domain: [isString],
+  redirect: [isString, isFunction, isObject],
+  onLogin: [isFunction],
+  getUser: [isFunction],
+  toPublicUser: [isFunction],
+  onLogout: [isFunction]
+});
+var checkRedirect = shape("auth.redirect", {
+  login: [isString, isFunction],
+  logout: [isString],
+  error: [isString]
+});
 function flowEntry(config2) {
-  const list = parseProviders(config2.providers);
+  checkAuth(config2);
+  if (typeof config2.redirect === "object") checkRedirect(config2.redirect);
+  const list = config2.providers ? parseProviders(config2.providers) : [];
   const strategy = config2.strategy ?? "session";
   const expires = config2.expires ?? "30d";
   validate(strategy, expires, config2);
@@ -1825,6 +2001,12 @@ function flowEntry(config2) {
   return {
     name: "flow",
     domain: config2.domain,
+    login: getUser && (async (ctx, id) => {
+      const payload = await idPayload(config2, strategy, ctx, id);
+      const token = await issue(ctx, payload, expires);
+      if (!inCookie(strategy)) return { token };
+      return { token, cookie: authCookie(ctx, token, expires) };
+    }),
     async user(ctx) {
       const payload = await read(ctx, strategy);
       if (!payload) return;
@@ -1926,7 +2108,15 @@ function keysOf(issuer, refresh = false) {
   }
   return entry.keys;
 }
+var checkVerify = shape("auth", {
+  issuer: [isString],
+  audience: [isString, isArray],
+  cookie: [isString],
+  audienceClaim: [isString, isArray],
+  getUser: [isFunction]
+});
 function verifyEntry(options) {
+  checkVerify(options);
   const issuer = bare(options.issuer);
   const { audience } = options;
   const claimNames = toArray(options.audienceClaim ?? "aud");
@@ -2085,9 +2275,10 @@ function toEntry(auth2) {
     if ("issuer" in auth2) return verifyEntry(auth2);
     if ("providers" in auth2) return flowEntry(auth2);
     if ("handler" in auth2) return instanceEntry(auth2);
+    if ("getUser" in auth2) return flowEntry(auth2);
   }
   throw new Error(
-    "Invalid `auth`: it takes a string, a function, `{ providers }`, `{ issuer, audience }`, or a Better Auth instance."
+    "Invalid `auth`: it takes a string, a function, `{ providers }`, `{ getUser }`, `{ issuer, audience }`, or a Better Auth instance."
   );
 }
 
@@ -2102,6 +2293,13 @@ function fallbackSecrets() {
 }
 
 // src/http/cors.ts
+var checkCors = shape("cors", {
+  // `true` is what Express calls any origin
+  origin: [isTrue, isString, isArray],
+  methods: [isString, isArray],
+  headers: [isString, isArray],
+  credentials: [isBoolean]
+});
 var DEFAULT_METHODS = "GET,POST,PUT,DELETE,PATCH,HEAD,OPTIONS";
 var csv = (value) => Array.isArray(value) ? value.join(",") : value;
 function resolveCors(option) {
@@ -2116,9 +2314,15 @@ function resolveCors(option) {
   } else if (typeof option === "string" || Array.isArray(option)) {
     settings.origin = csv(option);
   } else if (typeof option === "object") {
+    checkCors(option);
+    if ("origin" in option && !option.origin) {
+      throw new Error(
+        "`origin` in `cors` is empty. Set the sites allowed, or '*' for any."
+      );
+    }
     settings.origin = option.origin ? csv(option.origin) : "*";
-    if ("methods" in option) settings.methods = csv(option.methods);
-    if ("headers" in option) settings.headers = csv(option.headers);
+    if (option.methods) settings.methods = csv(option.methods);
+    if (option.headers) settings.headers = csv(option.headers);
     if (option.credentials) settings.credentials = true;
   }
   const origins = String(settings.origin).split(/\s*,\s*/);
@@ -2269,10 +2473,17 @@ function rejectMisplacedOptions(options) {
     );
   }
 }
+var checkOpenapi = shape("openapi", {
+  path: [isString],
+  title: [isString],
+  description: [isString],
+  version: [isString]
+});
 function resolveOpenapi(option) {
   if (!option) return void 0;
   if (option === true) return { path: "/openapi.json" };
   if (typeof option === "string") return { path: option };
+  checkOpenapi(option);
   return { path: "/openapi.json", ...option };
 }
 function checkAuthSecret(settings, secrets, production) {
@@ -3289,6 +3500,7 @@ async function parseResponse(out, ctx) {
   if (!(out instanceof Response) || out.url) {
     out = await send(out);
   }
+  out = await applyLogin(out, ctx);
   wireSse(out, ctx);
   return out;
 }
@@ -3306,7 +3518,8 @@ async function finalize(out, ctx) {
   applySecurity(out, ctx);
   out = await applyCache(out, ctx);
   const stale = toClear(ctx);
-  if (stale) {
+  const replaced = out.headers.getSetCookie().some((one) => one.startsWith(`${stale}=`));
+  if (stale && !replaced) {
     out.headers.append(
       "set-cookie",
       clearCookie(stale, ctx.app.settings.auth?.domain)
@@ -3387,7 +3600,7 @@ function storesFiles(ctx) {
   const kind = bodyKind(String(ctx.headers["content-type"] || ""));
   return kind === "multipart" || kind === "file";
 }
-async function checkUploads(ctx) {
+async function checkUploads2(ctx) {
   const validate2 = ctx.options.uploads ? ctx.options.uploads.validate : null;
   if (!validate2 || !storesFiles(ctx)) return;
   const allowed = await validate2(ctx);
@@ -3424,12 +3637,12 @@ async function getResponse(app, ctx) {
       ctx.options = settingsFor(app, route);
       checkTraversal(params, ctx);
       await resolveUser(app, ctx);
-      await checkUploads(ctx);
+      await checkUploads2(ctx);
       break;
     }
     if (!route && storesFiles(ctx)) {
       await resolveUser(app, ctx);
-      await checkUploads(ctx);
+      await checkUploads2(ctx);
     }
     try {
       ctx.body = await resolveBody(
@@ -3551,9 +3764,9 @@ var NodeWebSocket = class {
   }
   send(data) {
     if (this.closed) return;
-    const isString = typeof data === "string";
-    const payload = isString ? Buffer.from(data) : Buffer.from(data);
-    this.socket.write(encodeFrame(payload, isString ? TEXT : BINARY));
+    const isString2 = typeof data === "string";
+    const payload = isString2 ? Buffer.from(data) : Buffer.from(data);
+    this.socket.write(encodeFrame(payload, isString2 ? TEXT : BINARY));
   }
   close(code = 1e3, reason = "") {
     if (this.closed) return;
@@ -3915,6 +4128,7 @@ export {
   file,
   headers,
   json,
+  login,
   redirect,
   router,
   send,

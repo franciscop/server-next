@@ -279,16 +279,27 @@ describe("the login callback", () => {
   });
 
   // Drive the real login redirect, then come back with its state
-  const login = async (api: any) => {
+  const login = async (api: any, extra = "") => {
     const res = await api.get("/auth/login/github");
     const state = new URL(res.headers.get("location")).searchParams.get(
       "state",
     );
-    const cookie = res.headers.get("set-cookie").split(";")[0];
+    const cookie = res.headers.get("set-cookie").split(";")[0] + extra;
     return api.get(`/auth/callback/github?code=c0d3&state=${state}`, {
       headers: { cookie },
     });
   };
+
+  // Clearing the old cookie after setting the new one would sign them out
+  it("signs in over a session that was no longer valid", async () => {
+    const api = server({ secrets: "s", auth: "cookie:github" }).test();
+    const res = await login(api, "; session=broken");
+    const sent = res.headers
+      .getSetCookie()
+      .filter((one: string) => one.startsWith("session="));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain("session=ey");
+  });
 
   const claims = (jwt: string) =>
     JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString());

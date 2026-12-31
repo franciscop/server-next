@@ -59,13 +59,200 @@ describe("mistakes fail at startup", () => {
 
   it("rejects unknown options, naming the valid ones", () => {
     expect(() => app({ prot: 3000 })).toThrow(
-      /Unknown option `prot` in server\(\).*`port`/,
+      /Unknown option `prot` in `server\(\)`.*`port`/,
     );
     expect(() => app().get("/x", { cachee: "1h" }, fn)).toThrow(
       /Unknown option `cachee` in \.get\("\/x"\).*`cache`/,
     );
     expect(() => app({ toString: 1 })).toThrow(/Unknown option `toString`/);
     expect(() => app({ prot: undefined })).not.toThrow();
+  });
+
+  it("rejects unknown options inside of another", () => {
+    expect(() => app({ cors: { origins: "https://a.com" } })).toThrow(
+      "Unknown option `origins` in `cors`. Use `origin`, `methods`, `headers`, `credentials`.",
+    );
+    expect(() => app({ security: { frameGuard: "DENY" } })).toThrow(
+      /Unknown option `frameGuard` in `security`.*`frameguard`/,
+    );
+  });
+
+  const wrong: [any, string][] = [
+    [
+      { parser: "json" },
+      '`parser` in `server()` must be "auto", "raw" or "stream", got "json".',
+    ],
+    [
+      { port: "abc" },
+      '`port` in `server()` must be a number or a numeric string, got "abc".',
+    ],
+    [
+      { port: NaN },
+      "`port` in `server()` must be a number or a numeric string, got NaN.",
+    ],
+    [
+      { cache: NaN },
+      "`cache` in `server()` must be a string, a number or false, got NaN.",
+    ],
+    [
+      { security: { maxBodySize: NaN } },
+      "`maxBodySize` in `security` must be a number, a string or false, got NaN.",
+    ],
+    [{ onError: "x" }, '`onError` in `server()` must be a function, got "x".'],
+    [
+      { onResponse: {} },
+      "`onResponse` in `server()` must be a function, got an object.",
+    ],
+    [
+      { cache: true },
+      "`cache` in `server()` must be a string, a number or false, got true.",
+    ],
+    [
+      { secrets: 5 },
+      "`secrets` in `server()` must be a string or an array, got 5.",
+    ],
+    [
+      { openapi: [] },
+      "`openapi` in `server()` must be true or false, a string or an object, got an array.",
+    ],
+    [
+      { cors: () => true },
+      "`cors` in `server()` must be true or false, a string, an array or an object, got a function.",
+    ],
+    [
+      { cors: { origin: false } },
+      "`origin` in `cors` must be true, a string or an array, got false.",
+    ],
+    [
+      { cors: { origin: null } },
+      "`origin` in `cors` must be true, a string or an array, got null.",
+    ],
+    [
+      { cors: { credentials: "yes" } },
+      '`credentials` in `cors` must be true or false, got "yes".',
+    ],
+    [
+      { security: { csp: true } },
+      "`csp` in `security` must be a string or false, got true.",
+    ],
+    [
+      { security: { etag: "no" } },
+      '`etag` in `security` must be true or false, got "no".',
+    ],
+  ];
+  for (const [options, message] of wrong) {
+    it(`says that ${message}`, () => {
+      expect(() => app(options)).toThrow(message);
+    });
+  }
+
+  // Leaving it out is any site, so an unset variable would open it to everyone
+  it("rejects an empty cors origin", () => {
+    for (const origin of [undefined, ""]) {
+      expect(() => app({ cors: { origin } })).toThrow(
+        "`origin` in `cors` is empty",
+      );
+    }
+  });
+
+  const issuer = { issuer: "https://a.com", audience: "app" };
+  const flow = {
+    providers: { github: { clientId: "a", clientSecret: "b" } },
+    strategy: "cookie",
+  };
+  const nested: [any, string][] = [
+    [
+      { uploads: { bucket: "./x", maxSize: 1 } },
+      "Unknown option `maxSize` in `uploads`",
+    ],
+    [
+      { uploads: { bucket: "./x", maxFiles: "abc" } },
+      '`maxFiles` in `uploads` must be a number, got "abc".',
+    ],
+    [
+      { uploads: { bucket: "./x", maxFiles: NaN } },
+      "`maxFiles` in `uploads` must be a number, got NaN.",
+    ],
+    [
+      { uploads: { bucket: "./x", fileType: ".png" } },
+      '`fileType` in `uploads` must be an array, got ".png".',
+    ],
+    [{ openapi: { titel: "x" } }, "Unknown option `titel` in `openapi`"],
+    [
+      { auth: { ...flow, strategi: "jwt" } },
+      "Unknown option `strategi` in `auth`",
+    ],
+    [
+      { auth: { ...flow, getUser: "x" } },
+      '`getUser` in `auth` must be a function, got "x".',
+    ],
+    [
+      { auth: { ...flow, redirect: { signin: "/" } } },
+      "Unknown option `signin` in `auth.redirect`",
+    ],
+    [
+      { auth: { ...issuer, audiense: "x" } },
+      "Unknown option `audiense` in `auth`",
+    ],
+  ];
+  for (const [options, message] of nested) {
+    it(`says ${message}`, () => {
+      expect(() => app({ secrets: "a", ...options })).toThrow(message);
+    });
+  }
+
+  it("accepts the extra settings of a login provider", () => {
+    const github = { clientId: "a", clientSecret: "b", allow_signup: "false" };
+    const redirect = { login: "/me", error: "/oops" };
+    const auth = { providers: { github }, strategy: "cookie", redirect };
+    expect(() => app({ secrets: "a", auth })).not.toThrow();
+    expect(() => app({ auth: issuer })).not.toThrow();
+  });
+
+  const routes: [any, string][] = [
+    [
+      { parser: "json" },
+      '`parser` in .get("/x") must be "auto", "raw" or "stream", got "json".',
+    ],
+    [
+      { cache: true },
+      '`cache` in .get("/x") must be a string, a number or false, got true.',
+    ],
+    [
+      { schema: { tag: "x" } },
+      'Unknown option `tag` in the `schema` of .get("/x")',
+    ],
+    [
+      { schema: { title: 5 } },
+      '`title` in the `schema` of .get("/x") must be a string, got 5.',
+    ],
+    [
+      { uploads: { bucket: "./x", maxSize: 1 } },
+      "Unknown option `maxSize` in `uploads`",
+    ],
+  ];
+  for (const [options, message] of routes) {
+    it(`says ${message}`, () => {
+      expect(() => app().get("/x", options, fn)).toThrow(message);
+    });
+  }
+
+  it("accepts every form of the options", () => {
+    const fine: any[] = [
+      { port: 3001 },
+      { port: "3001" },
+      { port: "" },
+      { port: undefined },
+      { parser: "raw", cache: "1h", openapi: "/api.json" },
+      { cache: 0, openapi: { title: "Notes" }, onError: fn, onResponse: fn },
+      { cache: false, secrets: ["a", "b"] },
+      { cors: ["https://a.com"] },
+      { cors: { methods: "GET", headers: ["x-a"] } },
+      { cors: { origin: true } },
+      { security: { trustProxy: "false", maxBodySize: false, hsts: "x" } },
+      { security: { csp: "default-src 'self'", coop: false } },
+    ];
+    for (const options of fine) expect(() => app(options)).not.toThrow();
   });
 
   for (const key of ["body", "query", "params", "response"]) {

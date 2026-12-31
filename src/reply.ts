@@ -1,3 +1,5 @@
+import { type Login, logins } from "./auth/login";
+import { describe } from "./boot/shape";
 import localBucket, { isBucketFile } from "./body/bucket";
 import { resolveCache } from "./http/cache";
 import createCookies from "./http/createCookies";
@@ -54,6 +56,7 @@ class Reply {
   res: ResponseData;
   // The type came from download()'s name, so a file's own type replaces it
   private guessed = false;
+  private pending?: Login;
 
   constructor() {
     this.res = {
@@ -145,7 +148,35 @@ class Reply {
     return this.headers("set-cookie", createCookies(key, value));
   }
 
+  // Signs someone in: sends the credential that `auth` reads afterwards. The
+  // data is only answered, never stored in it.
+  login(id: string | number | bigint, data?: object): this {
+    const valid = ["string", "number", "bigint"].includes(typeof id);
+    if (!valid || id === "" || Number.isNaN(id)) {
+      throw new Error(
+        `\`login()\` needs the id of a user, got ${describe(id)}`,
+      );
+    }
+    if (data !== undefined && (!data || data.constructor !== Object)) {
+      throw new Error(
+        `The data of \`login()\` must be a plain object, got ${describe(data)}`,
+      );
+    }
+    this.pending = { id: String(id), data };
+    return this;
+  }
+
+  // login() sends the body, so a second one would replace it
+  private checkBody(name: string): void {
+    if (!this.pending) return;
+    throw new Error(
+      `\`.${name}()\` cannot follow \`login()\`. To send data, use its second ` +
+        "argument: `login(user.id, { name: user.name })`.",
+    );
+  }
+
   json(body: unknown): Promise<Response> {
+    this.checkBody("json");
     // `undefined` stringifies to undefined, which would send an empty body
     // labelled as JSON and throw on the client's res.json()
     if (body === undefined) body = null;
@@ -161,6 +192,7 @@ class Reply {
 
   // Server-sent events: an open stream the start callback pushes into
   sse(start: SseStart): Response {
+    this.checkBody("sse");
     const { status = 200, headers } = this.res;
     setIfAbsent(headers, "content-type", "text/event-stream");
     setIfAbsent(headers, "cache-control", "no-cache");
@@ -173,6 +205,12 @@ class Reply {
     // 302 is only the default: an explicitly set status (301/307/308) wins
     this.headers("location", path);
     if (this.res.status == null) this.res.status = 302;
+    if (this.pending) {
+      if (this.pending.data) {
+        throw new Error("A redirect cannot send the data of `login()`.");
+      }
+      this.pending.redirect = true;
+    }
     return this.send();
   }
 
@@ -186,6 +224,7 @@ class Reply {
     path: string | BucketFile,
     { name, seek }: { name?: string; seek?: HeaderMap } = {},
   ): Promise<Response> {
+    this.checkBody("file");
     if (name) {
       // Only the filename changes: after download() it stays an attachment
       const current = this.res.headers.get("content-disposition");
@@ -244,6 +283,12 @@ class Reply {
   // routes await whatever they return, so this is invisible in normal use.
   async send(input: SendBody = ""): Promise<Response> {
     const { status = 200, headers } = this.res;
+    if (this.pending) {
+      if (input !== "") this.checkBody("send");
+      const res = new Response(null, { status, headers });
+      logins.set(res, this.pending);
+      return res;
+    }
     // The branches below identify the body by duck-typing (thenables, streams,
     // byte views), which the parameter's union cannot express, so widen here
     let body: any = input;
@@ -302,10 +347,13 @@ class Reply {
         merged.delete("content-encoding");
         merged.delete("content-length");
       }
-      return new Response(body.body, {
+      const res = new Response(body.body, {
         status: this.res.status ?? body.status,
         headers: merged,
       });
+      const login = logins.get(body);
+      if (login) logins.set(res, login);
+      return res;
     }
 
     // A bucket file: same handling as returning one, including the 404
@@ -330,6 +378,7 @@ export const type = (...args: Params<"type">) => r().type(...args);
 export const cache = (...args: Params<"cache">) => r().cache(...args);
 export const download = (...args: Params<"download">) => r().download(...args);
 export const cookies = (...args: Params<"cookies">) => r().cookies(...args);
+export const login = (...args: Params<"login">) => r().login(...args);
 export const send = (...args: Params<"send">) => r().send(...args);
 export const json = (...args: Params<"json">) => r().json(...args);
 export const file = (...args: Params<"file">) => r().file(...args);

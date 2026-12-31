@@ -1,4 +1,5 @@
 import type { Context, Method } from "..";
+import { isArray, isBoolean, isString, isTrue, shape } from "../boot/shape";
 
 export type CorsSettings = {
   origin: string | boolean;
@@ -7,16 +8,22 @@ export type CorsSettings = {
   credentials?: boolean;
 };
 
-export type CorsOptions =
-  | boolean
-  | string
-  | string[]
-  | {
-      origin?: string | string[];
-      methods?: string | Method[];
-      headers?: string | string[];
-      credentials?: boolean;
-    };
+type CorsObject = {
+  origin?: string | string[];
+  methods?: string | Method[];
+  headers?: string | string[];
+  credentials?: boolean;
+};
+
+export type CorsOptions = boolean | string | string[] | CorsObject;
+
+const checkCors = shape<CorsObject>("cors", {
+  // `true` is what Express calls any origin
+  origin: [isTrue, isString, isArray],
+  methods: [isString, isArray],
+  headers: [isString, isArray],
+  credentials: [isBoolean],
+});
 
 const DEFAULT_METHODS = "GET,POST,PUT,DELETE,PATCH,HEAD,OPTIONS";
 const csv = (value: string | string[]): string =>
@@ -39,10 +46,17 @@ export function resolveCors(
   } else if (typeof option === "string" || Array.isArray(option)) {
     settings.origin = csv(option);
   } else if (typeof option === "object") {
+    checkCors(option);
+    // Likely an unset variable, and leaving it out means every site
+    if ("origin" in option && !option.origin) {
+      throw new Error(
+        "`origin` in `cors` is empty. Set the sites allowed, or '*' for any.",
+      );
+    }
     // An object with no origin is still "CORS on", for every origin
     settings.origin = option.origin ? csv(option.origin) : "*";
-    if ("methods" in option) settings.methods = csv(option.methods as string);
-    if ("headers" in option) settings.headers = csv(option.headers as string);
+    if (option.methods) settings.methods = csv(option.methods);
+    if (option.headers) settings.headers = csv(option.headers);
     if (option.credentials) settings.credentials = true;
   }
 

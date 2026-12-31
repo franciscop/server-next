@@ -30,7 +30,7 @@ https://server-js.com/documentation#platforms
 | `ServerError` | class | `new ServerError(code, status, message)`. For codes you reuse, register them once with `ServerError.extend({})`, then throw `ServerError.<CODE>(vars)`. https://server-js.com/documentation/errors#throwing-your-own |
 | `ValidationError` | class | Thrown by a failing route schema; has `source` and `issues` |
 | `bucket` | object | Re-export of [`bucket`](https://bucketjs.com): `bucket.FS()`, `.S3()`, `.R2()`, `.GCS()`, `.Azure()`, `.B2()`, `.Memory()` |
-| `status` `headers` `type` `cache` `download` `cookies` `send` `json` `file` `redirect` `sse` | functions | Reply helpers, chainable. https://server-js.com/documentation/reply |
+| `status` `headers` `type` `cache` `download` `cookies` `send` `json` `file` `login` `redirect` `sse` | functions | Reply helpers, chainable. https://server-js.com/documentation/reply |
 
 Types are exported too: `Context`, `Options`, `RouteOptions`, `Settings`,
 `Middleware`, `UploadOptions`, `UploadedFile`, `UploadValidate`, `Bucket`,
@@ -172,6 +172,7 @@ Helpers, all chainable, terminal ones return a `Response`:
 | `json(body)` | terminal | https://server-js.com/documentation/reply#json |
 | `file(path \| BucketFile)` | terminal | Streams it. https://server-js.com/documentation/reply#file |
 | `redirect(path)` | terminal | `302` by default. https://server-js.com/documentation/reply#redirect |
+| `login(id, data?)` | chainable | Signs in from your own route, with `auth: { getUser }`. Sends the cookie, or `{ token }` with `token` and `jwt`, plus `data`. Only `.redirect(path)` can follow it. https://server-js.com/documentation/reply#login |
 | `sse(fn)` | terminal | Server-sent events: `send(data)` or `send(name, data)`, the returned function runs on disconnect. https://server-js.com/documentation/reply#sse |
 | `status(code)` | chainable | https://server-js.com/documentation/reply#status |
 | `type(mime \| ext)` | chainable | https://server-js.com/documentation/reply#type |
@@ -206,9 +207,11 @@ https://server-js.com/documentation/concepts#authorization
 
 String form is `'<strategy>:<name>'` (`'cookie:github'`, `'jwt:clerk'`).
 Object form takes `{ providers, strategy, expires, onLogin, getUser,
-toPublicUser, onLogout, redirect }`. A plain function `(ctx) => user` works,
-and so does a Better Auth instance, the one auth library supported directly
-(and the way to email and password sign-in).
+toPublicUser, onLogout, redirect }`. For email and password, leave out
+`providers` and end your own route with `return login(user.id, { name })`.
+https://server-js.com/documentation/authentication#your-own-login
+A plain function `(ctx) => user` works,
+and so does a Better Auth instance, the one auth library supported directly.
 https://server-js.com/documentation/authentication#better-auth
 
 Each provider reads `<PROVIDER>_CLIENT_ID` and `<PROVIDER>_CLIENT_SECRET`

@@ -138,16 +138,13 @@ export type CorsSettings = {
   headers: string;
   credentials?: boolean;
 };
-type CorsOptions =
-  | boolean
-  | string
-  | string[]
-  | {
-      origin?: string | string[];
-      methods?: string | Method[];
-      headers?: string | string[];
-      credentials?: boolean;
-    };
+type CorsObject = {
+  origin?: string | string[];
+  methods?: string | Method[];
+  headers?: string | string[];
+  credentials?: boolean;
+};
+type CorsOptions = boolean | string | string[] | CorsObject;
 type TrustProxy = boolean | (string & {});
 export type SecurityOptions = {
   trustProxy?: TrustProxy;
@@ -159,10 +156,10 @@ export type SecurityOptions = {
   traversalProtection?: boolean;
   maxBodySize?: number | string | false;
   etag?: boolean;
-  csp?: boolean | string;
-  coop?: boolean | string;
-  corp?: boolean | string;
-  permissionsPolicy?: string;
+  csp?: string | false;
+  coop?: string | false;
+  corp?: string | false;
+  permissionsPolicy?: string | false;
 };
 export type SecuritySettings = {
   trustProxy: TrustProxy;
@@ -214,7 +211,7 @@ export type RedirectTargets = {
 export type RedirectOption =
   string | ((user: any, ctx: Context) => Awaitable<string>) | RedirectTargets;
 export type AuthConfig<U = AuthProfile> = {
-  providers:
+  providers?:
     string | readonly string[] | Record<string, string | ProviderOptions>;
   strategy?: Strategy;
   expires?: string;
@@ -268,6 +265,13 @@ export type AuthEntry = {
   user: (ctx: AuthContext) => Promise<any>;
   domain?: string;
   routes?: () => Router;
+  login?: (
+    ctx: Context,
+    id: string,
+  ) => Promise<{
+    token: string;
+    cookie?: Cookie;
+  }>;
 };
 export type AuthSettings = AuthEntry;
 type HeaderMap = Record<string, string | string[]>;
@@ -296,6 +300,7 @@ interface ResponseData {
 declare class Reply {
   res: ResponseData;
   private guessed;
+  private pending?;
   constructor();
   status(status: number): this;
   type(type?: string): this;
@@ -309,6 +314,8 @@ declare class Reply {
     key: string | Record<string, CookieOptions>,
     value?: CookieOptions,
   ): this;
+  login(id: string | number | bigint, data?: object): this;
+  private checkBody;
   json(body: unknown): Promise<Response>;
   sse(start: SseStart): Response;
   redirect(path: string): Promise<Response>;
@@ -334,6 +341,7 @@ export declare const type: (...args: Params<"type">) => Reply;
 export declare const cache: (...args: Params<"cache">) => Reply;
 export declare const download: (...args: Params<"download">) => Reply;
 export declare const cookies: (...args: Params<"cookies">) => Reply;
+export declare const login: (...args: Params<"login">) => Reply;
 export declare const send: (...args: Params<"send">) => Promise<Response>;
 export declare const json: (...args: Params<"json">) => Promise<Response>;
 export declare const file: (...args: Params<"file">) => Promise<Response>;
@@ -701,17 +709,17 @@ export declare class Server<C extends ContextTypes = {}> extends Router<C> {
       path: string,
       options?: {
         headers?: HeadersInit | undefined;
+        credentials?: RequestCredentials | undefined;
+        referrerPolicy?: ReferrerPolicy | undefined;
         cache?: RequestCache | undefined;
         redirect?: RequestRedirect | undefined;
         method?: string | undefined;
         signal?: (AbortSignal | null) | undefined;
-        credentials?: RequestCredentials | undefined;
         integrity?: string | undefined;
         keepalive?: boolean | undefined;
         mode?: RequestMode | undefined;
         priority?: RequestPriority | undefined;
         referrer?: string | undefined;
-        referrerPolicy?: ReferrerPolicy | undefined;
         window?: null | undefined;
       },
     ) => Promise<Response>;
@@ -719,17 +727,17 @@ export declare class Server<C extends ContextTypes = {}> extends Router<C> {
       path: string,
       options?: {
         headers?: HeadersInit | undefined;
+        credentials?: RequestCredentials | undefined;
+        referrerPolicy?: ReferrerPolicy | undefined;
         cache?: RequestCache | undefined;
         redirect?: RequestRedirect | undefined;
         method?: string | undefined;
         signal?: (AbortSignal | null) | undefined;
-        credentials?: RequestCredentials | undefined;
         integrity?: string | undefined;
         keepalive?: boolean | undefined;
         mode?: RequestMode | undefined;
         priority?: RequestPriority | undefined;
         referrer?: string | undefined;
-        referrerPolicy?: ReferrerPolicy | undefined;
         window?: null | undefined;
       },
     ) => Promise<Response>;
@@ -752,17 +760,17 @@ export declare class Server<C extends ContextTypes = {}> extends Router<C> {
         | null,
       options?: {
         headers?: HeadersInit | undefined;
+        credentials?: RequestCredentials | undefined;
+        referrerPolicy?: ReferrerPolicy | undefined;
         cache?: RequestCache | undefined;
         redirect?: RequestRedirect | undefined;
         method?: string | undefined;
         signal?: (AbortSignal | null) | undefined;
-        credentials?: RequestCredentials | undefined;
         integrity?: string | undefined;
         keepalive?: boolean | undefined;
         mode?: RequestMode | undefined;
         priority?: RequestPriority | undefined;
         referrer?: string | undefined;
-        referrerPolicy?: ReferrerPolicy | undefined;
         window?: null | undefined;
       },
     ) => Promise<Response>;
@@ -785,17 +793,17 @@ export declare class Server<C extends ContextTypes = {}> extends Router<C> {
         | null,
       options?: {
         headers?: HeadersInit | undefined;
+        credentials?: RequestCredentials | undefined;
+        referrerPolicy?: ReferrerPolicy | undefined;
         cache?: RequestCache | undefined;
         redirect?: RequestRedirect | undefined;
         method?: string | undefined;
         signal?: (AbortSignal | null) | undefined;
-        credentials?: RequestCredentials | undefined;
         integrity?: string | undefined;
         keepalive?: boolean | undefined;
         mode?: RequestMode | undefined;
         priority?: RequestPriority | undefined;
         referrer?: string | undefined;
-        referrerPolicy?: ReferrerPolicy | undefined;
         window?: null | undefined;
       },
     ) => Promise<Response>;
@@ -818,17 +826,17 @@ export declare class Server<C extends ContextTypes = {}> extends Router<C> {
         | null,
       options?: {
         headers?: HeadersInit | undefined;
+        credentials?: RequestCredentials | undefined;
+        referrerPolicy?: ReferrerPolicy | undefined;
         cache?: RequestCache | undefined;
         redirect?: RequestRedirect | undefined;
         method?: string | undefined;
         signal?: (AbortSignal | null) | undefined;
-        credentials?: RequestCredentials | undefined;
         integrity?: string | undefined;
         keepalive?: boolean | undefined;
         mode?: RequestMode | undefined;
         priority?: RequestPriority | undefined;
         referrer?: string | undefined;
-        referrerPolicy?: ReferrerPolicy | undefined;
         window?: null | undefined;
       },
     ) => Promise<Response>;
@@ -836,17 +844,17 @@ export declare class Server<C extends ContextTypes = {}> extends Router<C> {
       path: string,
       options?: {
         headers?: HeadersInit | undefined;
+        credentials?: RequestCredentials | undefined;
+        referrerPolicy?: ReferrerPolicy | undefined;
         cache?: RequestCache | undefined;
         redirect?: RequestRedirect | undefined;
         method?: string | undefined;
         signal?: (AbortSignal | null) | undefined;
-        credentials?: RequestCredentials | undefined;
         integrity?: string | undefined;
         keepalive?: boolean | undefined;
         mode?: RequestMode | undefined;
         priority?: RequestPriority | undefined;
         referrer?: string | undefined;
-        referrerPolicy?: ReferrerPolicy | undefined;
         window?: null | undefined;
       },
     ) => Promise<Response>;
@@ -854,17 +862,17 @@ export declare class Server<C extends ContextTypes = {}> extends Router<C> {
       path: string,
       options?: {
         headers?: HeadersInit | undefined;
+        credentials?: RequestCredentials | undefined;
+        referrerPolicy?: ReferrerPolicy | undefined;
         cache?: RequestCache | undefined;
         redirect?: RequestRedirect | undefined;
         method?: string | undefined;
         signal?: (AbortSignal | null) | undefined;
-        credentials?: RequestCredentials | undefined;
         integrity?: string | undefined;
         keepalive?: boolean | undefined;
         mode?: RequestMode | undefined;
         priority?: RequestPriority | undefined;
         referrer?: string | undefined;
-        referrerPolicy?: ReferrerPolicy | undefined;
         window?: null | undefined;
       },
     ) => Promise<Response>;

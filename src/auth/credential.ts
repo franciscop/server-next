@@ -132,7 +132,19 @@ export function validate(
   }
   seconds(expires); // a bad duration is a config error, so it fails at boot
 
-  const { onLogin, getUser, toPublicUser } = config;
+  const { providers, onLogin, getUser, toPublicUser } = config;
+  if (onLogin && !providers) {
+    throw new Error(
+      "`onLogin` only runs for `providers`, and there are none. With your own " +
+        "login route, do it there before `login(user.id)`.",
+    );
+  }
+  if (providers && getUser && !onLogin) {
+    throw new Error(
+      "`providers` with a `getUser` need an `onLogin`: something has to turn " +
+        "the profile into the id that it receives.",
+    );
+  }
   if (onLogin && !getUser) {
     throw new Error(
       "`onLogin` needs a `getUser`: something has to resolve the id it returns.",
@@ -175,29 +187,37 @@ const publicProfile = ({
   avatar,
 });
 
-// What the credential carries. With callbacks it is the app's id, or (for
-// the signed strategies) the public user that id resolves to; with none,
-// there is no database and the profile itself is what gets signed.
+// What the credential carries for an id of the app: the id itself or, for the
+// signed strategies, the public user it resolves to
+export async function idPayload(
+  { getUser, toPublicUser }: AuthConfig,
+  strategy: Strategy,
+  ctx: Context,
+  id: string,
+) {
+  if (!isSigned(strategy)) return { sub: id };
+  const user = await getUser!(id, ctx);
+  if (user === undefined || user === null) {
+    // Signing an empty credential would look like a successful login
+    // that leaves them anonymous everywhere
+    throw new Error(`getUser returned nothing for the id "${id}" signing in`);
+  }
+  return { user: await toPublicUser!(user) };
+}
+
+// The same after a provider's login. With no callbacks there is no database,
+// and the profile itself is what gets signed.
 export async function credentialPayload(
   config: AuthConfig,
   strategy: Strategy,
   ctx: Context,
   profile: AuthProfile,
 ) {
-  const { onLogin, getUser, toPublicUser } = config;
+  const { onLogin, getUser } = config;
   if (!getUser) return { user: publicProfile(profile) };
   const id: string | number | undefined = await onLogin!(profile, ctx);
   if (id === undefined || id === null) {
     throw new Error("`onLogin` must return the id the credential points at");
   }
-  if (!isSigned(strategy)) return { sub: String(id) };
-  const user = await getUser(String(id), ctx);
-  if (user === undefined || user === null) {
-    // Signing an empty credential would look like a successful login
-    // that leaves them anonymous everywhere
-    throw new Error(
-      `getUser returned nothing for the id "${id}" that onLogin just returned`,
-    );
-  }
-  return { user: await toPublicUser!(user) };
+  return idPayload(config, strategy, ctx, String(id));
 }

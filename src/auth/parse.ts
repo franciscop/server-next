@@ -48,9 +48,10 @@ function toEntry(auth: AuthOption): AuthEntry {
     if ("issuer" in auth) return verifyEntry(auth as any);
     if ("providers" in auth) return flowEntry(auth as any);
     if ("handler" in auth) return instanceEntry(auth);
+    if ("getUser" in auth) return flowEntry(auth as any);
   }
   throw new Error(
     "Invalid `auth`: it takes a string, a function, `{ providers }`, " +
-      "`{ issuer, audience }`, or a Better Auth instance.",
+      "`{ getUser }`, `{ issuer, audience }`, or a Better Auth instance.",
   );
 }
