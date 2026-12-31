@@ -36,6 +36,11 @@ function rejectMisplacedOptions(options: Options): void {
         "alongside the `uploads` limits `maxFileSize` and `maxTotalSize`.",
     );
   }
+  if (sec && typeof sec === "object" && sec.frameguard !== undefined) {
+    throw new Error(
+      "The `security.frameguard` option is now `security.frameGuard`.",
+    );
+  }
   if (opts.secret !== undefined) {
     throw new Error(
       "The `secret` option is now `secrets`, and takes one key or several: " +

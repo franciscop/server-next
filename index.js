@@ -67,6 +67,11 @@ ServerError.extend({
     message: "Server Error",
     hint: "The handler returned something its own `response` schema rejects, so this is a bug in the route rather than in the request."
   },
+  CROSS_SITE: {
+    status: 403,
+    message: "This request cannot be sent from another site",
+    hint: "A page on another site sent this request, and it could be acting as your visitor. If you trust that site, add its origin to `cors`. The log says which one it was."
+  },
   RATE_LIMITED: {
     status: 429,
     message: "Too many requests, try again in {seconds}s",
@@ -450,7 +455,15 @@ async function applyLogin(res, ctx) {
   }
   const { id, data, redirect: redirect2 } = login2;
   const { token, cookie } = await issue2(ctx, id);
-  if (cookie && fromOtherSite(ctx)) throw errors_default.AUTH_CROSS_SITE();
+  if (cookie && fromOtherSite(ctx)) {
+    const error = errors_default.AUTH_CROSS_SITE();
+    const from = ctx.headers.origin ?? "another site";
+    console.warn(
+      `[server:auth] Refused the login at ${ctx.url.pathname} from ${from}.
+  ${error.hint}`
+    );
+    throw error;
+  }
   if (!cookie && data && "token" in data) {
     throw new Error("`token` in the data of `login()` is reserved, rename it.");
   }
@@ -713,11 +726,11 @@ var tooLarge = (max) => errors_default.BODY_TOO_LARGE({ limit: formatBytes(max) 
 // src/http/security.ts
 var checkSecurity = shape("security", {
   trustProxy: [isBoolean, isString],
-  frameguard: [isBoolean, isString],
+  frameGuard: [isBoolean, isString],
   noSniff: [isBoolean],
   referrerPolicy: [isBoolean, isString],
   hsts: [isBoolean, isString],
-  xssProtection: [isBoolean],
+  csrf: [isBoolean],
   traversalProtection: [isBoolean],
   maxBodySize: [isNumber, isString, isFalse],
   etag: [isBoolean],
@@ -737,10 +750,9 @@ function resolveSecurity(security) {
   checkSecurity(o);
   const val = (v, def) => v === false ? null : v === true || v == null ? def : v;
   const map = {
-    "x-frame-options": val(o.frameguard, "SAMEORIGIN"),
+    "x-frame-options": val(o.frameGuard, "SAMEORIGIN"),
     "x-content-type-options": o.noSniff === false ? null : "nosniff",
     "referrer-policy": val(o.referrerPolicy, "strict-origin-when-cross-origin"),
-    "x-xss-protection": o.xssProtection === false ? null : "0",
     // Opt-in: default off
     "content-security-policy": val(o.csp, null),
     "cross-origin-opener-policy": val(o.coop, null),
@@ -755,6 +767,7 @@ function resolveSecurity(security) {
   return {
     // 'true'/'false' arrive from an environment variable, which has no booleans
     trustProxy: o.trustProxy === "true" ? true : o.trustProxy === "false" ? false : o.trustProxy ?? true,
+    csrf: o.csrf !== false,
     traversalProtection: o.traversalProtection !== false,
     // Cap on the bytes buffered per request (see bodyLimit); `false` is Infinity
     maxBodySize: resolveMax(o.maxBodySize),
@@ -2137,6 +2150,7 @@ function instanceEntry(instance) {
   );
   return {
     name: `instance:${path}`,
+    basePath: path,
     user: async (ctx) => {
       const headers2 = new Headers();
       for (const [key, value] of Object.entries(ctx.headers)) {
@@ -2419,22 +2433,28 @@ function resolveCors(option) {
   }
   return settings;
 }
-function cors(config2, origin = "") {
+function matchOrigin(config2, origin = "") {
   origin = origin?.toLowerCase();
   if (config2 === true) return origin || null;
   if (config2 === "*") return "*";
   if (!origin) return null;
   const arr = typeof config2 === "string" ? config2.split(/\s*,\s*/g) : [];
-  if (arr.includes(origin)) return origin;
-  console.warn(`CORS: Origin "${origin}" not allowed. Allowed "${config2}"`);
-  return null;
+  return arr.includes(origin) ? origin : null;
 }
+var explained = /* @__PURE__ */ new WeakSet();
 function applyCors(res, ctx) {
   const settings = ctx.options.cors;
   if (!settings) return;
   const requestOrigin = ctx.headers.origin || "";
-  const origin = cors(settings.origin, requestOrigin);
-  if (!origin) return;
+  const origin = matchOrigin(settings.origin, requestOrigin);
+  if (!origin) {
+    if (requestOrigin && !explained.has(ctx)) {
+      console.warn(
+        `CORS: Origin "${requestOrigin}" not allowed. Allowed "${settings.origin}"`
+      );
+    }
+    return;
+  }
   res.headers.set("Access-Control-Allow-Origin", origin);
   res.headers.set("Access-Control-Allow-Methods", settings.methods);
   res.headers.set("Access-Control-Allow-Headers", settings.headers);
@@ -2537,6 +2557,11 @@ function rejectMisplacedOptions(options) {
   if (sec && typeof sec === "object" && sec.maxBody !== void 0) {
     throw new Error(
       "The `security.maxBody` option is now `security.maxBodySize`, to sit alongside the `uploads` limits `maxFileSize` and `maxTotalSize`."
+    );
+  }
+  if (sec && typeof sec === "object" && sec.frameguard !== void 0) {
+    throw new Error(
+      "The `security.frameguard` option is now `security.frameGuard`."
     );
   }
   if (opts.secret !== void 0) {
@@ -3485,6 +3510,17 @@ function forwarded(url, headers2, trusted) {
   }
 }
 
+// src/http/normalizePath.ts
+var RESERVED = /[/\\%?#]/;
+function normalizePath(path) {
+  return path.replace(/%[0-9a-f]{2}/gi, (escape) => {
+    const code = Number.parseInt(escape.slice(1), 16);
+    const char = String.fromCharCode(code);
+    const plain = code >= 32 && code < 127 && !RESERVED.test(char);
+    return plain ? char : escape.toUpperCase();
+  }).replace(/(?<!\/)\/+$/, "");
+}
+
 // src/http/parseCookies.ts
 function parseCookies(cookies2) {
   if (!cookies2) return {};
@@ -3522,7 +3558,7 @@ function createContext(app, {
   const headers2 = parseHeaders_default(rawHeaders);
   const cookies2 = parseCookies(headers2.cookie);
   const url = new URL(rawUrl);
-  if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/$/, "");
+  url.pathname = normalizePath(url.pathname);
   const { trustProxy } = app.settings.security;
   const platformHeader = PLATFORM_IP[app.platform.provider ?? ""];
   forwarded(url, headers2, isTrusted(normalize(remoteAddress), trustProxy));
@@ -3563,6 +3599,50 @@ var methods = [
 ];
 function isValidMethod(method) {
   return methods.includes(method);
+}
+
+// src/http/csrf.ts
+var SAFE = ["get", "head", "options"];
+var hostOf = (origin) => {
+  try {
+    return new URL(origin).host;
+  } catch {
+    return void 0;
+  }
+};
+function explain(ctx, origin, listed) {
+  const { cors } = ctx.options;
+  const method = ctx.method.toUpperCase();
+  const known = origin && origin !== "null";
+  const from = known ? origin : "a page that hides its origin";
+  let fix = "It cannot be added to `cors` by name, since it is a sandboxed iframe, a local file or a page with `Referrer-Policy: no-referrer`.";
+  if (listed) {
+    fix = `\`cors\` allows that site, but not ${method}: add it to \`methods\` in \`cors\`.`;
+  } else if (known) {
+    fix = cors ? `If you trust that site, add '${origin}' to the origins in \`cors\`.` : `If you trust that site, allow it with \`cors: '${origin}'\`.`;
+  }
+  const proxy = ctx.headers["sec-fetch-site"] ? "" : `
+  If your app is not at ${ctx.url.origin}, your proxy is not passing its real address: check \`security.trustProxy\` and the \`Host\` header.`;
+  return `[server:csrf] Refused ${method} ${ctx.url.pathname} from ${from}, since this app is ${ctx.url.origin} and another site could be acting as your visitor.
+  ${fix}${proxy}
+  https://server-js.com/documentation/errors#cross_site`;
+}
+function checkCsrf(ctx) {
+  if (!ctx.options.security.csrf || SAFE.includes(ctx.method)) return;
+  const site = headerValue(ctx.headers["sec-fetch-site"]);
+  if (site === "same-origin" || site === "none") return;
+  const origin = headerValue(ctx.headers.origin);
+  if (!site && !origin) return;
+  if (!site && hostOf(origin) === ctx.url.host) return;
+  const own = ctx.app.settings.auth?.basePath;
+  if (own && ctx.url.pathname.startsWith(`${own}/`)) return;
+  const { cors } = ctx.options;
+  const listed = Boolean(cors && matchOrigin(cors.origin, origin));
+  const methods2 = cors?.methods.toLowerCase().split(/\s*,\s*/) ?? [];
+  if (listed && methods2.includes(ctx.method)) return;
+  explained.add(ctx);
+  console.warn(explain(ctx, origin, listed));
+  throw errors_default.CROSS_SITE();
 }
 
 // src/pipeline/parseResponse.ts
@@ -3713,6 +3793,7 @@ async function getResponse(app, ctx) {
     if (!isValidMethod(ctx.method)) {
       throw errors_default.METHOD_NOT_ALLOWED({ method: ctx.method });
     }
+    checkCsrf(ctx);
     const routes = ctx.method === "head" ? [...app.handlers.head, ...app.handlers.get] : app.handlers[ctx.method];
     let route;
     for (const candidate of routes) {

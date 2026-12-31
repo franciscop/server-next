@@ -148,11 +148,11 @@ type CorsOptions = boolean | string | string[] | CorsObject;
 type TrustProxy = boolean | (string & {});
 export type SecurityOptions = {
   trustProxy?: TrustProxy;
-  frameguard?: boolean | string;
+  frameGuard?: boolean | string;
   noSniff?: boolean;
   referrerPolicy?: boolean | string;
   hsts?: boolean | string;
-  xssProtection?: boolean;
+  csrf?: boolean;
   traversalProtection?: boolean;
   maxBodySize?: number | string | false;
   etag?: boolean;
@@ -163,6 +163,7 @@ export type SecurityOptions = {
 };
 export type SecuritySettings = {
   trustProxy: TrustProxy;
+  csrf: boolean;
   traversalProtection: boolean;
   maxBodySize: number;
   etag: boolean;
@@ -265,6 +266,7 @@ export type AuthEntry = {
   name: string;
   user: (ctx: AuthContext) => Promise<any>;
   domain?: string;
+  basePath?: string;
   routes?: () => Router;
   login?: (
     ctx: Context,

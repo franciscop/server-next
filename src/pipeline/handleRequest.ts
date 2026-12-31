@@ -6,6 +6,7 @@ import createContext, { type ContextParts } from "../context/createContext";
 import isValidMethod from "../context/isValidMethod";
 import ServerError from "../errors";
 import { defaultOnError } from "../errors/render";
+import { checkCsrf } from "../http/csrf";
 import { checkRateLimit } from "../http/rateLimit";
 import { checkTraversal } from "../http/security";
 import assets from "../middle/assets";
@@ -97,6 +98,9 @@ async function getResponse(app: Server, ctx: Context): Promise<Response> {
     if (!isValidMethod(ctx.method)) {
       throw ServerError.METHOD_NOT_ALLOWED({ method: ctx.method });
     }
+
+    // Before anything else, so a refused request costs nothing
+    checkCsrf(ctx);
 
     // HEAD is GET without the body (RFC 9110 requires supporting both): an
     // explicit .head() route wins, then GET routes answer with the body

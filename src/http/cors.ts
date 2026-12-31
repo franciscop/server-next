@@ -80,7 +80,10 @@ export function resolveCors(
 
 // Based on https://expressjs.com/en/resources/middleware/cors.html#configuration-options
 // Arrays never arrive here: resolveCors() joins every array form to a CSV.
-function cors(config: boolean | string, origin: string = ""): string | null {
+export function matchOrigin(
+  config: boolean | string,
+  origin: string = "",
+): string | null {
   origin = origin?.toLowerCase();
 
   // When it's true, reflect the origin
@@ -93,11 +96,11 @@ function cors(config: boolean | string, origin: string = ""): string | null {
   if (!origin) return null;
 
   const arr = typeof config === "string" ? config.split(/\s*,\s*/g) : [];
-  if (arr.includes(origin)) return origin;
-
-  console.warn(`CORS: Origin "${origin}" not allowed. Allowed "${config}"`);
-  return null;
+  return arr.includes(origin) ? origin : null;
 }
+
+// Requests refused by `csrf`, which already logged why
+export const explained = new WeakSet<Context>();
 
 // Set the CORS headers on a response based on the request context. Called from
 // finalize(), which every response goes through, so that browsers can always
@@ -107,8 +110,15 @@ export function applyCors(res: Response, ctx: Context): void {
   if (!settings) return;
 
   const requestOrigin = (ctx.headers.origin as string) || "";
-  const origin = cors(settings.origin, requestOrigin);
-  if (!origin) return;
+  const origin = matchOrigin(settings.origin, requestOrigin);
+  if (!origin) {
+    if (requestOrigin && !explained.has(ctx)) {
+      console.warn(
+        `CORS: Origin "${requestOrigin}" not allowed. Allowed "${settings.origin}"`,
+      );
+    }
+    return;
+  }
 
   res.headers.set("Access-Control-Allow-Origin", origin);
   res.headers.set("Access-Control-Allow-Methods", settings.methods);

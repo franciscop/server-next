@@ -122,8 +122,10 @@ kept as `ctx.body.<field>.name` and never reaches the bucket.
 
 ### security
 
-`{ trustProxy, frameguard, noSniff, referrerPolicy, hsts, xssProtection,
-traversalProtection, maxBodySize, csp, coop, corp, permissionsPolicy }`.
+`{ trustProxy, frameGuard, noSniff, referrerPolicy, hsts,
+csrf, traversalProtection, maxBodySize, csp, coop, corp, permissionsPolicy }`.
+`csrf` (default `true`) refuses with a `403` what is not `GET`, `HEAD` or
+`OPTIONS` when a browser sends it from another origin not in `cors`.
 `maxBodySize` (default `'1mb'`) caps only buffered bytes; uploaded files stream
 and follow the `uploads` limits instead. `trustProxy` (`boolean | string`,
 default `true`) believes `x-forwarded-*` for `ctx.ip` and `ctx.url` only when
@@ -193,7 +195,7 @@ returns a non-Response falls back to the built-in handler rather than escaping.
 https://server-js.com/documentation/errors
 
 Registered codes: `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `INVALID_URL`, `INVALID_PARAM`, `PATH_TRAVERSAL`,
-`INVALID_REQUEST`, `RATE_LIMITED`, `VALIDATION_FAILED`, `BODY_TOO_LARGE`,
+`INVALID_REQUEST`, `CROSS_SITE`, `RATE_LIMITED`, `VALIDATION_FAILED`, `BODY_TOO_LARGE`,
 `BODY_INVALID_MULTIPART`, `UPLOAD_NOT_CONFIGURED`, `UPLOAD_TOO_LARGE`,
 `UPLOAD_TOO_MANY_FILES`, `UPLOAD_TOO_SMALL`, `UPLOAD_NOT_ALLOWED`,
 `UPLOAD_TYPE_NOT_ALLOWED`, `AUTH_INVALID_TOKEN`, `AUTH_INVALID_HEADER`,
@@ -234,7 +236,7 @@ https://server-js.com/documentation/testing
 
 ## Pipeline order
 
-Per request: route match, `ctx.user`, `rateLimit`, `uploads.validate`, body parsing, the
+Per request: the `csrf` check, route match, `ctx.user`, `rateLimit`, `uploads.validate`, body parsing, the
 route's schemas, then its chain (the built-in middleware, yours, the handler).
 A request matching no route parses its body and falls through to the global
 middleware, which is how static assets answer. On the way out: shared response

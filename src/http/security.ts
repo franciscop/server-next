@@ -16,11 +16,12 @@ export type SecurityOptions = {
   trustProxy?: TrustProxy;
   // Secure-by-default response headers. Each accepts `false` to turn it off, or
   // a string to override the value. The first group is on by default.
-  frameguard?: boolean | string; // X-Frame-Options, default 'SAMEORIGIN'
+  frameGuard?: boolean | string; // X-Frame-Options, default 'SAMEORIGIN'
   noSniff?: boolean; // X-Content-Type-Options: nosniff, default on
   referrerPolicy?: boolean | string; // default 'strict-origin-when-cross-origin'
   hsts?: boolean | string; // Strict-Transport-Security
-  xssProtection?: boolean; // X-XSS-Protection: 0, default on
+  // Refuse forms and other changes sent from sites not in `cors`, default on
+  csrf?: boolean;
   // Reject route params that climb the path ('../'), default on
   traversalProtection?: boolean;
   // Cap on the request bytes buffered in memory (default '1mb'; false = none).
@@ -37,11 +38,11 @@ export type SecurityOptions = {
 
 const checkSecurity = shape<SecurityOptions>("security", {
   trustProxy: [isBoolean, isString],
-  frameguard: [isBoolean, isString],
+  frameGuard: [isBoolean, isString],
   noSniff: [isBoolean],
   referrerPolicy: [isBoolean, isString],
   hsts: [isBoolean, isString],
-  xssProtection: [isBoolean],
+  csrf: [isBoolean],
   traversalProtection: [isBoolean],
   maxBodySize: [isNumber, isString, isFalse],
   etag: [isBoolean],
@@ -54,6 +55,7 @@ const checkSecurity = shape<SecurityOptions>("security", {
 
 export type SecuritySettings = {
   trustProxy: TrustProxy;
+  csrf: boolean;
   // Reject route params containing a '..' path segment
   traversalProtection: boolean;
   // Resolved byte cap for buffered request bytes (Infinity when disabled)
@@ -87,10 +89,9 @@ export function resolveSecurity(
     v === false ? null : v === true || v == null ? def : v;
 
   const map: Record<string, string | null> = {
-    "x-frame-options": val(o.frameguard, "SAMEORIGIN"),
+    "x-frame-options": val(o.frameGuard, "SAMEORIGIN"),
     "x-content-type-options": o.noSniff === false ? null : "nosniff",
     "referrer-policy": val(o.referrerPolicy, "strict-origin-when-cross-origin"),
-    "x-xss-protection": o.xssProtection === false ? null : "0",
     // Opt-in: default off
     "content-security-policy": val(o.csp, null),
     "cross-origin-opener-policy": val(o.coop, null),
@@ -112,6 +113,7 @@ export function resolveSecurity(
         : o.trustProxy === "false"
           ? false
           : (o.trustProxy ?? true),
+    csrf: o.csrf !== false,
     traversalProtection: o.traversalProtection !== false,
     // Cap on the bytes buffered per request (see bodyLimit); `false` is Infinity
     maxBodySize: resolveMax(o.maxBodySize),

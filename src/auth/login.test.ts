@@ -8,10 +8,10 @@ const users: Record<string, any> = {
 const base = { getUser: (id: string) => users[id] };
 const toPublicUser = ({ id, name }: any) => ({ id, name });
 
-const app = (strategy?: Strategy, extra: any = {}) => {
+const app = (strategy?: Strategy, extra: any = {}, options: any = {}) => {
   const signed = strategy === "cookie" || strategy === "jwt";
   const auth: any = { ...base, strategy, ...(signed && { toPublicUser }) };
-  return server({ secrets: "s", auth: { ...auth, ...extra } })
+  return server({ secrets: "s", auth: { ...auth, ...extra }, ...options })
     .post("/plain", () => login(1))
     .post("/data", () => login(1, { name: "Ana" }))
     .post("/go", () => login(1).redirect("/profile"))
@@ -201,15 +201,17 @@ describe("a credential from another strategy", () => {
 });
 
 describe("login() from another site", () => {
+  // Only a site allowed in `cors` gets past the `csrf` check
+  const open = (strategy?: Strategy) => app(strategy, {}, { cors: true });
   const from = (site?: string) => {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { origin: "https://b.com" };
     if (site) headers["sec-fetch-site"] = site;
     return { headers };
   };
 
   it("is refused with a cookie", async () => {
     for (const strategy of ["session", "cookie"] as const) {
-      const api = app(strategy).test();
+      const api = open(strategy).test();
       for (const path of ["/plain", "/data", "/go"]) {
         const res = await api.post(path, undefined, from("cross-site"));
         expect(res.status).toBe(403);
@@ -220,7 +222,7 @@ describe("login() from another site", () => {
 
   it("is fine from the same site, or without the header", async () => {
     for (const site of ["same-origin", "same-site", "none", undefined]) {
-      const res = await app().test().post("/plain", undefined, from(site));
+      const res = await open().test().post("/plain", undefined, from(site));
       expect(cookieOf(res)).toBeTruthy();
     }
   });
@@ -231,7 +233,7 @@ describe("login() from another site", () => {
   });
 
   it("is fine with a token, which no form can store", async () => {
-    const api = app("token").test();
+    const api = open("token").test();
     const res = await api.post("/plain", undefined, from("cross-site"));
     expect(res.status).toBe(200);
   });

@@ -6,7 +6,6 @@ Steps 1 to 4 are needed for 1.0, in order. Sizes: S, M, L.
 
 Each of these lets a visitor get in, read, or break something they should not.
 
-- [ ] **Guards can be skipped (S).** `/%61dmin` matches the `/admin` route, but a guard that checks `ctx.url.pathname` sees `/%61dmin`. Decode it once, for both.
 - [ ] **Accounts can be merged (S).** Providers that give no email return `""`, so `upsert({ email })` puts all their users in one account. Return `undefined`, and use the provider and its id in the docs.
 - [ ] **Unverified emails (S).** Entra uses `preferred_username` as the email. Fix in antarctic, and check `emailVerified` in the docs. See [emailVerified](./email-verified.md).
 - [ ] **Node crash (S).** A WebSocket client that disconnects abruptly during the handshake stops the process.
@@ -36,7 +35,6 @@ Each of these lets a visitor get in, read, or break something they should not.
 
 - [ ] **Bun limits (M).** Bun cuts quiet handlers and streams after about 12s, and bodies over 128mb whatever `maxBodySize` says.
 - [ ] **`onError` and `onResponse` (S).** Accept everything a route can return.
-- [ ] **`security` names (S).** Rename `frameguard` to `frameGuard`, like `noSniff`, and remove `xssProtection`, for a filter that browsers no longer have.
 - [ ] **End an event stream (S).** `sse((send, close) => {})`. It has to tell the browser first, or `EventSource` connects again.
 - [ ] **API keys next to logins (M).** `auth` takes one method, so an app with a login cannot also accept keys.
 - [ ] **`index.html` in `public` (S).** It is not served at `/`. Serve it, or say so in the docs.

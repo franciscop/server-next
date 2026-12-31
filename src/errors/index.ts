@@ -134,6 +134,14 @@ ServerError.extend({
       "The handler returned something its own `response` schema rejects, so " +
       "this is a bug in the route rather than in the request.",
   },
+  CROSS_SITE: {
+    status: 403,
+    message: "This request cannot be sent from another site",
+    hint:
+      "A page on another site sent this request, and it could be acting as your " +
+      "visitor. If you trust that site, add its origin to `cors`. The log says " +
+      "which one it was.",
+  },
   RATE_LIMITED: {
     status: 429,
     message: "Too many requests, try again in {seconds}s",

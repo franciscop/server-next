@@ -32,7 +32,14 @@ export async function applyLogin(
   }
   const { id, data, redirect } = login;
   const { token, cookie } = await issue(ctx, id);
-  if (cookie && fromOtherSite(ctx)) throw ServerError.AUTH_CROSS_SITE();
+  if (cookie && fromOtherSite(ctx)) {
+    const error = ServerError.AUTH_CROSS_SITE();
+    const from = ctx.headers.origin ?? "another site";
+    console.warn(
+      `[server:auth] Refused the login at ${ctx.url.pathname} from ${from}.\n  ${error.hint}`,
+    );
+    throw error;
+  }
   if (!cookie && data && "token" in data) {
     throw new Error("`token` in the data of `login()` is reserved, rename it.");
   }

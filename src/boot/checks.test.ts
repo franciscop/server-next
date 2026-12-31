@@ -72,8 +72,11 @@ describe("mistakes fail at startup", () => {
     expect(() => app({ cors: { origins: "https://a.com" } })).toThrow(
       "Unknown option `origins` in `cors`. Use `origin`, `methods`, `headers`, `credentials`.",
     );
-    expect(() => app({ security: { frameGuard: "DENY" } })).toThrow(
-      /Unknown option `frameGuard` in `security`.*`frameguard`/,
+    expect(() => app({ security: { xssProtection: false } })).toThrow(
+      /Unknown option `xssProtection` in `security`.*`frameGuard`/,
+    );
+    expect(() => app({ security: { frameguard: "DENY" } })).toThrow(
+      "The `security.frameguard` option is now `security.frameGuard`.",
     );
   });
 

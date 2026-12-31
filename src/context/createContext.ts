@@ -3,6 +3,7 @@ import { setBody } from "../body/body";
 import clientIp, { isTrusted, normalize } from "../http/clientIp";
 import define from "../util/define";
 import forwarded from "../http/forwarded";
+import normalizePath from "../http/normalizePath";
 import parseCookies from "../http/parseCookies";
 import parseHeaders from "../http/parseHeaders";
 import { setTimeoutControl } from "../http/sse";
@@ -52,7 +53,7 @@ export default function createContext(
   const cookies = parseCookies(headers.cookie);
 
   const url = new URL(rawUrl) as Context["url"];
-  if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/$/, "");
+  url.pathname = normalizePath(url.pathname);
   // A TLS-terminating proxy forwards plain HTTP, so the wire scheme and host
   // are not the visitor's. Every consumer of ctx.url depends on this being
   // right: absolute links, redirects, and the OAuth redirect_uri.

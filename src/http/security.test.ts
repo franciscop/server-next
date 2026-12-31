@@ -12,7 +12,7 @@ describe("security headers", () => {
     expect(headers.get("referrer-policy")).toBe(
       "strict-origin-when-cross-origin",
     );
-    expect(headers.get("x-xss-protection")).toBe("0");
+    expect(headers.get("x-xss-protection")).toBe(null);
   });
 
   it("leaves the opt-in headers off by default", async () => {
@@ -47,7 +47,7 @@ describe("security headers", () => {
   });
 
   it("turns off a single header with false", async () => {
-    const { headers } = await server({ security: { frameguard: false } })
+    const { headers } = await server({ security: { frameGuard: false } })
       .get("/", () => status(200))
       .test()
       .get("/");
@@ -58,7 +58,7 @@ describe("security headers", () => {
   });
 
   it("overrides a header value with a string", async () => {
-    const { headers } = await server({ security: { frameguard: "DENY" } })
+    const { headers } = await server({ security: { frameGuard: "DENY" } })
       .get("/", () => status(200))
       .test()
       .get("/");
