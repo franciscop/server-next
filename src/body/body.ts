@@ -1,6 +1,7 @@
-import type { Parser, Context } from "../types";
+import type { BucketFile, Parser, Context } from "../types";
 import { INF, resolveMax, tooLarge } from "./bodyLimit";
 import bodyKind from "./bodyKind";
+import { discard } from "./bodyParts";
 import parseBody from "./parseBody";
 
 // The request body as an unread web stream, attached by each runtime adapter
@@ -10,6 +11,14 @@ const bodies = new WeakMap<Context, ReadableStream>();
 
 export function setBody(ctx: Context, body?: ReadableStream | null): void {
   if (body) bodies.set(ctx, body);
+}
+
+// The files each request has stored so far
+const uploaded = new WeakMap<Context, BucketFile[]>();
+
+// Only for a request refused before any of the app's code could see its files
+export async function discardUploads(ctx: Context): Promise<void> {
+  await Promise.all((uploaded.get(ctx) ?? []).map(discard));
 }
 
 // Read the body the way the resolved `parser` mode asks for it:
@@ -52,7 +61,7 @@ export async function resolveBody(
     if (raw.length > max) throw tooLarge(max);
     if (!raw.length) return undefined;
     // Reflect the real received size when the client didn't send Content-Length
-    // (e.g. chunked uploads), so ctx.headers and the request log are accurate.
+    // (e.g. chunked uploads), so ctx.headers is accurate.
     if (!ctx.headers["content-length"]) {
       ctx.headers["content-length"] = String(raw.length);
     }
@@ -61,8 +70,8 @@ export async function resolveBody(
 
   // auto: hand parseBody the stream so multipart and raw-file uploads are
   // written to `uploads` as they arrive instead of being buffered whole.
-  // Tally the bytes flowing past only to backfill Content-Length (for an
-  // accurate request log) when the client didn't send it. The size *limit* is
+  // Tally the bytes flowing past only to backfill Content-Length when the
+  // client didn't send it. The size *limit* is
   // enforced inside parseBody, where it can tell buffered bytes from file bytes.
   let size = 0;
   const counted = stream.pipeThrough(
@@ -73,6 +82,8 @@ export async function resolveBody(
       },
     }),
   );
+  const stored: BucketFile[] = [];
+  uploaded.set(ctx, stored);
   const parsed = await parseBody(
     counted,
     ctx.headers["content-type"],
@@ -80,6 +91,7 @@ export async function resolveBody(
     max,
     Number.isFinite(declared) ? declared : undefined,
     ctx.signal,
+    stored,
   );
   if (size && !ctx.headers["content-length"]) {
     ctx.headers["content-length"] = String(size);

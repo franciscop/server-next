@@ -1,3 +1,4 @@
+import devLog from "../boot/devLog";
 import { clearOnSend } from "../http/createCookies";
 import { decodeJwt } from "./jwt";
 import ServerError from "../errors";
@@ -90,7 +91,7 @@ export default function verifyEntry(options: AuthVerify): AuthEntry {
         // was sent deliberately: 401.
         if (!options.cookie) throw error;
         clearOnSend(ctx, options.cookie);
-        ctx.options.log?.message(
+        devLog(
           "auth",
           `discarded a ${options.cookie} cookie that ${issuer} did not sign, or that has expired`,
         );

@@ -10,11 +10,9 @@ const keyFor = async (type: string): Promise<string> =>
   (await Memory().create("", { type })).path;
 
 // Best effort: a file we cannot delete is not worth failing the request over.
-// Most buckets remove(), some adapters (Bun's S3) call it delete().
-async function discard(file: BucketFile): Promise<void> {
+export async function discard(file: BucketFile): Promise<void> {
   try {
-    const drop = file.remove ?? (file as any).delete;
-    await drop?.call(file);
+    await file.delete?.();
   } catch {
     // it was never written, or the bucket refused
   }
@@ -22,7 +20,13 @@ async function discard(file: BucketFile): Promise<void> {
 
 // The per-request file budget, shared by every part so `maxTotalSize` counts
 // across all of them rather than per file.
-export type Budget = { used: number; max: number; files: number };
+export type Budget = {
+  used: number;
+  max: number;
+  files: number;
+  // Every file already in the bucket, to remove if the request is refused
+  stored: BucketFile[];
+};
 
 export const asIterable = (s: ReadableStream) => s as AsyncIterable<Uint8Array>;
 
@@ -317,6 +321,7 @@ export async function endPart(
     });
   }
 
+  part.budget.stored.push(file);
   addField(body, part.name, {
     name: part.filename,
     // Bun's S3 files have no `path`

@@ -37,7 +37,7 @@ describe("ctx.signal", () => {
   it("aborts on Node when the client hangs up", async () => {
     let seen: AbortSignal | undefined;
     const port = 8795;
-    const app = server({ port, log: false }).get("/", async (ctx) => {
+    const app = server({ port }).get("/", async (ctx) => {
       seen = ctx.signal;
       await new Promise((done) => setTimeout(done, 200));
       return "too late";
@@ -71,7 +71,6 @@ describe("an abandoned request", () => {
   it("does not call onError for what the abort knocked over", async () => {
     let calls = 0;
     const app = server({
-      log: false,
       onError: () => {
         calls++;
         return new Response("handled", { status: 500 });
@@ -95,7 +94,7 @@ describe("an abandoned request", () => {
   });
 
   it("leaves a healthy request alone", async () => {
-    const app = server({ log: false }).get("/", () => "fine");
+    const app = server().get("/", () => "fine");
     const res = await app.fetch(new Request("http://localhost/"));
     expect(res?.status).toBe(200);
     expect(await res!.text()).toBe("fine");

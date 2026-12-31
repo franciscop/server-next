@@ -1,14 +1,13 @@
 import parseAuth from "../auth/parse";
 import { checkOptions } from "./checks";
 import Bucket from "../body/bucket";
-import createLogger from "./logger";
 import { fallbackSecrets, resolveSecrets } from "./secrets";
 import { resolveCache } from "../http/cache";
 import { resolveCors } from "../http/cors";
 import { resolveSecurity } from "../http/security";
 import { resolveUploads } from "../body/upload";
 
-import type { LogLevel, Options, Platform, Settings } from "..";
+import type { Options, Platform, Settings } from "..";
 import { defaultOnError } from "../errors/render";
 
 // Options that were renamed, or that only exist per route, fail loudly here
@@ -43,19 +42,18 @@ function rejectMisplacedOptions(options: Options): void {
         "with any, so rotating a key no longer signs everyone out.",
     );
   }
+  if (opts.log !== undefined) {
+    throw new Error(
+      "The `log` option is gone. To log each request, use `onResponse: " +
+        "(res, ctx) => console.log(ctx.method, ctx.url.pathname, res.status)`.",
+    );
+  }
   if (env.SECRET && !env.SECRETS) {
     throw new Error(
       "The SECRET environment variable is now SECRETS, a comma-separated " +
         "list. Rename it, or every token signed with the old key breaks.",
     );
   }
-}
-
-// Off by default; `true` or `'info'` (option or LOG_LEVEL) turns logging on
-function resolveLogLevel(raw: unknown): LogLevel | undefined {
-  if (raw === true) return "info";
-  if (raw === false) return undefined;
-  return raw as LogLevel | undefined;
 }
 
 // The generated spec, served at its conventional path unless told otherwise
@@ -85,24 +83,6 @@ function checkAuthSecret(
   console.warn(`[server:auth] ${message}`);
 }
 
-// One concise line per configured module, only when logging is on
-function logSummary(settings: Settings, options: Options): void {
-  const { log } = settings;
-  const loc = (v: unknown) => (typeof v === "string" ? v : "enabled");
-  if (settings.auth) {
-    const { name, providers } = settings.auth;
-    log.message("auth", `${providers?.join(",") ?? name} enabled`);
-  }
-  if (settings.public) log.message("public", loc(options.public));
-  if (settings.uploads) log.message("uploads", loc(options.uploads));
-  if (settings.cors) {
-    const { origin } = settings.cors;
-    log.message("cors", origin === true ? "*" : String(origin));
-  }
-  if (settings.cache !== undefined) log.message("cache", loc(options.cache));
-  if (settings.openapi) log.message("openapi", settings.openapi.path);
-}
-
 export default function config(options: Options, platform: Platform): Settings {
   rejectMisplacedOptions(options);
   checkOptions(options);
@@ -118,7 +98,6 @@ export default function config(options: Options, platform: Platform): Settings {
     get secrets() {
       return secrets.length ? secrets : fallback();
     },
-    log: createLogger(resolveLogLevel(options.log ?? env.LOG_LEVEL)),
     parser: options.parser ?? "auto",
     security: resolveSecurity(options.security),
     // Kept raw, resolved per request in applyCache, so a route can override it
@@ -135,6 +114,5 @@ export default function config(options: Options, platform: Platform): Settings {
   checkAuthSecret(settings, secrets, platform.production);
   // Resolved per request, but checked now so a typo fails at startup
   resolveCache(settings.cache);
-  logSummary(settings, options);
   return settings;
 }

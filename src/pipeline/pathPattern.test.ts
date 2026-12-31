@@ -156,7 +156,7 @@ describe("percent-encoding", () => {
     const realError = console.error;
     console.error = (...args: any[]) => errors.push(args);
     try {
-      const api = server({ log: false })
+      const api = server()
         .get("/users/:id", (ctx) => ctx.url.params.id)
         .test();
       for (const path of ["/users/%E0%A4%A", "/nope/%E0", "/%"]) {

@@ -40,11 +40,11 @@ describe("bucket from a path", () => {
     expect(await localBucket.file("nonExistent.txt").exists()).toBe(false);
   });
 
-  it("removes a file", async () => {
+  it("deletes a file", async () => {
     const file = localBucket.file("testFile.txt");
     await file.write("To be deleted");
     expect(await file.exists()).toBe(true);
-    await file.remove!();
+    await file.delete!();
     expect(await file.exists()).toBe(false);
   });
 

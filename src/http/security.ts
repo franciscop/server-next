@@ -1,5 +1,5 @@
 import ServerError from "../errors";
-import { INF, resolveMax } from "../body/bodyLimit";
+import { resolveMax } from "../body/bodyLimit";
 import setIfAbsent from "./setIfAbsent";
 import type { Context, Options } from "..";
 
@@ -51,33 +51,33 @@ export type SecuritySettings = {
 // Resolves the `security` option into the static headers to set on every
 // response (plus HSTS, which is applied only on production/HTTPS responses).
 // The first group is secure-by-default; CSP/COOP/CORP/Permissions-Policy are
-// opt-in since a wrong value there breaks apps. `security: false` disables all.
+// opt-in since a wrong value there breaks apps.
 export function resolveSecurity(
   security: Options["security"],
 ): SecuritySettings {
-  const off = security === false;
-  const o = security && typeof security === "object" ? security : {};
+  if (typeof (security ?? {}) !== "object") {
+    throw new Error(
+      `\`security\` takes an object, got ${security}. The defaults are always ` +
+        "on: turn off only what you need, like `security: { hsts: false }`.",
+    );
+  }
+  const o = security ?? {};
 
   // `false` off, `true`/absent uses the default, a string overrides it
   const val = (v: boolean | string | undefined, def: string | null) =>
     v === false ? null : v === true || v == null ? def : v;
 
-  const map: Record<string, string | null> = off
-    ? {}
-    : {
-        "x-frame-options": val(o.frameguard, "SAMEORIGIN"),
-        "x-content-type-options": o.noSniff === false ? null : "nosniff",
-        "referrer-policy": val(
-          o.referrerPolicy,
-          "strict-origin-when-cross-origin",
-        ),
-        "x-xss-protection": o.xssProtection === false ? null : "0",
-        // Opt-in: default off
-        "content-security-policy": val(o.csp, null),
-        "cross-origin-opener-policy": val(o.coop, null),
-        "cross-origin-resource-policy": val(o.corp, null),
-        "permissions-policy": o.permissionsPolicy ?? null,
-      };
+  const map: Record<string, string | null> = {
+    "x-frame-options": val(o.frameguard, "SAMEORIGIN"),
+    "x-content-type-options": o.noSniff === false ? null : "nosniff",
+    "referrer-policy": val(o.referrerPolicy, "strict-origin-when-cross-origin"),
+    "x-xss-protection": o.xssProtection === false ? null : "0",
+    // Opt-in: default off
+    "content-security-policy": val(o.csp, null),
+    "cross-origin-opener-policy": val(o.coop, null),
+    "cross-origin-resource-policy": val(o.corp, null),
+    "permissions-policy": o.permissionsPolicy ?? null,
+  };
 
   const headers: Record<string, string> = {};
   for (const key in map) {
@@ -93,13 +93,12 @@ export function resolveSecurity(
         : o.trustProxy === "false"
           ? false
           : (o.trustProxy ?? true),
-    traversalProtection: off ? false : o.traversalProtection !== false,
-    // Cap on the bytes buffered per request (see bodyLimit). `false` (or
-    // turning security off entirely) resolves to Infinity, meaning no limit.
-    maxBodySize: off ? INF : resolveMax(o.maxBodySize),
-    etag: off ? false : o.etag !== false,
+    traversalProtection: o.traversalProtection !== false,
+    // Cap on the bytes buffered per request (see bodyLimit); `false` is Infinity
+    maxBodySize: resolveMax(o.maxBodySize),
+    etag: o.etag !== false,
     headers,
-    hsts: off ? null : val(o.hsts, "max-age=15552000; includeSubDomains"),
+    hsts: val(o.hsts, "max-age=15552000; includeSubDomains"),
   };
 }
 

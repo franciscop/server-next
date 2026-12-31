@@ -1,3 +1,4 @@
+import devLog from "../boot/devLog";
 import type { IncomingMessage } from "node:http";
 import type { BunEnv, Server } from "..";
 import socketUser from "../auth/socketUser";
@@ -121,7 +122,7 @@ export const Node = async (app: Server<any>) => {
   await attachWebsocket(server, app);
 
   server.listen(app.settings.port, () => {
-    app.settings.log.start(`http://localhost:${app.settings.port}/`);
+    devLog("start", `http://localhost:${app.settings.port}/`);
   });
 
   return server;

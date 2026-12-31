@@ -3,7 +3,7 @@ import server, { status, ServerError } from "..";
 
 describe("the second fetch argument", () => {
   it("does not merge Bun's server object into the process env", async () => {
-    const app = server({ log: false }).get("/", (ctx) => ctx.ip);
+    const app = server().get("/", (ctx) => ctx.ip);
     const bunServer = {
       requestIP: () => ({ address: "10.1.2.3" }),
       upgrade: () => false,
@@ -20,7 +20,7 @@ describe("the second fetch argument", () => {
   });
 
   it("merges env vars on Workers, the one runtime that passes them", async () => {
-    const app = server({ log: false }).get("/", () => "hi");
+    const app = server().get("/", () => "hi");
     app.platform.provider = "cloudflare";
     await app.fetch(new Request("http://localhost/"), {
       MY_TEST_VAR: "yes",
@@ -31,7 +31,7 @@ describe("the second fetch argument", () => {
 
   // Netlify passes its request context in the same position: not env at all
   it("ignores the second argument everywhere else", async () => {
-    const app = server({ log: false }).get("/", () => "hi");
+    const app = server().get("/", () => "hi");
     app.platform.provider = "netlify";
     await app.fetch(new Request("http://localhost/"), {
       requestId: "abc",
@@ -44,7 +44,7 @@ describe("the second fetch argument", () => {
 
 describe("unknown HTTP methods", () => {
   it("answers 405 through onError instead of throwing out of fetch()", async () => {
-    const app = server({ log: false }).get("/", () => "hi");
+    const app = server().get("/", () => "hi");
     const res = await app.fetch(
       new Request("http://localhost/", { method: "PROPFIND" }),
     );
@@ -53,7 +53,7 @@ describe("unknown HTTP methods", () => {
   });
 
   it("finalizes the 405 like any response (CORS headers included)", async () => {
-    const app = server({ log: false, cors: true }).get("/", () => "hi");
+    const app = server({ cors: true }).get("/", () => "hi");
     const res = await app.fetch(
       new Request("http://localhost/", {
         method: "PROPFIND",
@@ -70,7 +70,7 @@ describe("unknown HTTP methods", () => {
     const onError = mock(
       (error: any) => new Response(error.code, { status: error.status }),
     );
-    const app = server({ log: false, onError }).get("/", () => "hi");
+    const app = server({ onError }).get("/", () => "hi");
     const res = await app.fetch(
       new Request("http://localhost/", { method: "PROPFIND" }),
     );

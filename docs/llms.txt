@@ -69,7 +69,7 @@ https://server-js.com/documentation/router#path
 
 | Field | Type | Description |
 |---|---|---|
-| `body` `query` `params` `response` | `StandardSchema` | Zod, Valibot, ArkType. Validated before the route's own middleware. https://server-js.com/documentation/router#validation |
+| `body` `query` `params` `response` | `StandardSchema` | Zod, Valibot, ArkType. Validated before the route's own middleware. https://server-js.com/documentation/router#schema-validation |
 | `parser` | `'auto' \| 'raw' \| 'stream'` | Overrides the root `parser` |
 | `uploads` | `path \| Bucket \| object \| false` | Replaces the root `uploads` wholesale |
 | `cache` | `string \| number \| false` | `Cache-Control` for this route |
@@ -79,7 +79,7 @@ https://server-js.com/documentation/router#options
 
 ## Options
 
-`server(options)`. `PORT`, `SECRETS`, `PUBLIC`, `CORS`, `AUTH` and `LOG_LEVEL`
+`server(options)`. `PORT`, `SECRETS`, `PUBLIC`, `CORS` and `AUTH`
 are read from the environment when the option is not passed; an explicit option
 always wins. https://server-js.com/documentation/options#environment-variables
 
@@ -93,11 +93,10 @@ always wins. https://server-js.com/documentation/options#environment-variables
 | `cors` | `boolean \| string \| string[] \| object` | off | `{ origin, methods, headers, credentials }`; `credentials: true` needs exact origins, never `*`. https://server-js.com/documentation/options#optionscors |
 | `parser` | `'auto' \| 'raw' \| 'stream'` | `'auto'` | How bodies are read into `ctx.body`. https://server-js.com/documentation/options#optionsparser |
 | `cache` | `string \| number \| false` | off | Default `Cache-Control`. https://server-js.com/documentation/options#optionscache |
-| `security` | `boolean \| SecurityOptions` | on | https://server-js.com/documentation/options#optionssecurity |
+| `security` | `SecurityOptions` | on | https://server-js.com/documentation/options#optionssecurity |
 | `openapi` | `boolean \| string \| object` | off | Serves the generated spec at `/openapi.json`. https://server-js.com/documentation/options#optionsopenapi |
 | `onError` | `(error, ctx) => Response` | built-in | https://server-js.com/documentation/options#optionsonerror |
-| `onResponse` | `(response, ctx) => Response \| void` | none | Runs on every finalized response. https://server-js.com/documentation/options#optionsonresponse |
-| `log` | `boolean \| 'info'` | off (`LOG_LEVEL`) | Startup, connection and request lines. https://server-js.com/documentation/options#optionslog |
+| `onResponse` | `(response, ctx) => Response \| void` | none | Runs on every finalized response; log requests here. https://server-js.com/documentation/options#optionsonresponse |
 
 ### uploads
 

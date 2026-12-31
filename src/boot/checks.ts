@@ -5,7 +5,6 @@ const ROOT: Record<keyof Options, true> = {
   auth: true,
   cache: true,
   cors: true,
-  log: true,
   onError: true,
   onResponse: true,
   openapi: true,

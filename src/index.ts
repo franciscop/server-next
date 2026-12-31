@@ -52,9 +52,6 @@ export class Server<C extends ContextTypes = {}> extends Router<C> {
       // would vanish as an unhandled rejection out of the constructor
       Node(this).catch((error) => console.error("[server:start]", error));
     } else if (this.platform.runtime === "bun") {
-      // Bun serves the `export default` itself, so there's no listen callback to
-      // hook, so log the startup banner here, since the port is already known.
-      this.settings.log.start(`http://localhost:${this.settings.port}/`);
       warnIfUnserved();
     }
 

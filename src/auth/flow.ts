@@ -174,7 +174,6 @@ export default function flowEntry(config: AuthConfig): AuthEntry {
   return {
     name: "flow",
     domain: config.domain,
-    providers: list.map((one) => one.name),
 
     async user(ctx: AuthContext) {
       const payload = await read(ctx, strategy);

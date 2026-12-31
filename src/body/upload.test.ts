@@ -402,9 +402,9 @@ describe("fileType matching", () => {
 });
 
 // Not every bucket names files for you: `create()` is recent, and an adapter
-// of your own may only have `file()`. Deleting is spelled both ways too.
+// of your own may only have `file()`.
 describe("a bucket without create()", () => {
-  // Shaped like Bun's S3 client: file() and delete(), no create(), no remove()
+  // Shaped like Bun's S3 client: file() and delete(), but no create()
   const legacyBucket = () => {
     const store = new Map<string, Buffer>();
     return {
@@ -462,7 +462,7 @@ describe("a bucket without create()", () => {
     expect([...bucket.store.keys()]).toEqual([body.file.path]);
   });
 
-  it("cleans up through delete() when remove() is missing", async () => {
+  it("deletes a file that is too small", async () => {
     const bucket = legacyBucket();
     const { raw, contentType } = makeMultipart("tiny.csv", "a,b", "text/csv");
     await expect(

@@ -256,17 +256,15 @@ describe("security.etag: false", () => {
   const automatic = ["/f/text", "/f/disk", "/f/seek", "/a.txt"];
 
   it("sends no ETag and no 304", async () => {
-    for (const security of [{ etag: false }, false]) {
-      for (const path of automatic) {
-        // The one it had, as a browser would send it after turning it off
-        const etag = (await app({}).get(path)).headers.get("etag")!;
-        expect(etag).toBeTruthy();
-        const headers = { "if-none-match": etag };
-        const res = await app(security).get(path, { headers });
-        expect(res.status).toBe(200);
-        expect(res.headers.get("etag")).toBe(null);
-        expect(await res.text()).toBe(path === "/f/text" ? "hello" : TEXT);
-      }
+    for (const path of automatic) {
+      // The one it had, as a browser would send it after turning it off
+      const etag = (await app({}).get(path)).headers.get("etag")!;
+      expect(etag).toBeTruthy();
+      const headers = { "if-none-match": etag };
+      const res = await app({ etag: false }).get(path, { headers });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("etag")).toBe(null);
+      expect(await res.text()).toBe(path === "/f/text" ? "hello" : TEXT);
     }
   });
 

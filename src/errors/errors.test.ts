@@ -151,7 +151,7 @@ describe("the docs page", () => {
 // The one an app hits most, and the only one with an answer in app code
 describe("NOT_FOUND", () => {
   it("is a catalogue code, so it carries a hint like the rest", async () => {
-    const res = await server({ log: false })
+    const res = await server()
       .get("/", () => "hi")
       .test()
       .get("/nope", { headers: html });
@@ -162,7 +162,7 @@ describe("NOT_FOUND", () => {
   });
 
   it("still answers a non-browser with the plain status", async () => {
-    const res = await server({ log: false })
+    const res = await server()
       .get("/", () => "hi")
       .test()
       .get("/nope");
@@ -180,10 +180,7 @@ describe("the development page is inert", () => {
       const lines: string[] = [];
       const real = console.error;
       console.error = (...a: any[]) => lines.push(a.join(" "));
-      const r = await server({ log: false })
-        .get(fn)
-        .test()
-        .get(path, { headers: html });
+      const r = await server().get(fn).test().get(path, { headers: html });
       console.error = real;
       return [r];
     })();

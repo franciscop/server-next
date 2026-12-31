@@ -38,17 +38,12 @@ describe("security headers", () => {
     );
   });
 
-  it("disables every header with security: false", async () => {
-    const { headers } = await server({ security: false })
-      .get("/", () => status(200))
-      .test()
-      .get("/");
-
-    expect(headers.get("x-frame-options")).toBe(null);
-    expect(headers.get("x-content-type-options")).toBe(null);
-    expect(headers.get("referrer-policy")).toBe(null);
-    expect(headers.get("x-xss-protection")).toBe(null);
-    expect(headers.get("strict-transport-security")).toBe(null);
+  it("cannot be turned on or off as a whole", () => {
+    for (const security of [false, true, "off"] as any[]) {
+      expect(() => server({ security })).toThrow(
+        `\`security\` takes an object, got ${security}`,
+      );
+    }
   });
 
   it("turns off a single header with false", async () => {
@@ -178,13 +173,5 @@ describe("traversal protection", () => {
       .get("/files/..%2F..%2F.env");
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("id:../../.env");
-  });
-
-  it("is off when all security is disabled", async () => {
-    const res = await server({ security: false })
-      .get("/files/:id", () => status(200))
-      .test()
-      .get("/files/..%2F.env");
-    expect(res.status).toBe(200);
   });
 });

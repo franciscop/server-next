@@ -139,8 +139,6 @@ export type AuthContext = Pick<
 // Every shape normalises to this: resolve a user, and optionally own routes
 export type AuthEntry = {
   name: string;
-  // The provider names a login flow mounted, for the startup log
-  providers?: string[];
   user: (ctx: AuthContext) => Promise<any>;
   domain?: string;
   routes?: () => Router;

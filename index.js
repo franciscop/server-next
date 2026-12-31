@@ -5,7 +5,7 @@ var ServerError = class _ServerError extends Error {
   code;
   status;
   hint;
-  constructor(code, status2, message, vars = {}) {
+  constructor(code, status2, message = registry[code]?.message ?? code, vars = {}) {
     let messageStr = message;
     if (typeof messageStr !== "string")
       throw Error(`Invalid error ${messageStr}`);
@@ -71,6 +71,11 @@ ServerError.extend({
     status: 413,
     message: "Request body exceeds the {limit} limit",
     hint: "Raise it with `security: { maxBodySize: '10mb' }`, or `maxBodySize: false` to disable the cap. It only bounds what is held in memory; uploaded files stream to `uploads` and have their own limits."
+  },
+  BODY_INVALID_JSON: {
+    status: 400,
+    message: "The request body is not valid JSON",
+    hint: "The client sent `Content-Type: application/json` with a body that does not parse. To accept it as it comes, set `parser: 'raw'` on the route."
   },
   BODY_INVALID_MULTIPART: {
     status: 400,
@@ -403,16 +408,17 @@ var tooLarge = (max) => errors_default.BODY_TOO_LARGE({ limit: formatBytes(max) 
 
 // src/http/security.ts
 function resolveSecurity(security) {
-  const off = security === false;
-  const o = security && typeof security === "object" ? security : {};
+  if (typeof (security ?? {}) !== "object") {
+    throw new Error(
+      `\`security\` takes an object, got ${security}. The defaults are always on: turn off only what you need, like \`security: { hsts: false }\`.`
+    );
+  }
+  const o = security ?? {};
   const val = (v, def) => v === false ? null : v === true || v == null ? def : v;
-  const map2 = off ? {} : {
+  const map = {
     "x-frame-options": val(o.frameguard, "SAMEORIGIN"),
     "x-content-type-options": o.noSniff === false ? null : "nosniff",
-    "referrer-policy": val(
-      o.referrerPolicy,
-      "strict-origin-when-cross-origin"
-    ),
+    "referrer-policy": val(o.referrerPolicy, "strict-origin-when-cross-origin"),
     "x-xss-protection": o.xssProtection === false ? null : "0",
     // Opt-in: default off
     "content-security-policy": val(o.csp, null),
@@ -421,20 +427,19 @@ function resolveSecurity(security) {
     "permissions-policy": o.permissionsPolicy ?? null
   };
   const headers2 = {};
-  for (const key in map2) {
-    const value = map2[key];
+  for (const key in map) {
+    const value = map[key];
     if (value) headers2[key] = value;
   }
   return {
     // 'true'/'false' arrive from an environment variable, which has no booleans
     trustProxy: o.trustProxy === "true" ? true : o.trustProxy === "false" ? false : o.trustProxy ?? true,
-    traversalProtection: off ? false : o.traversalProtection !== false,
-    // Cap on the bytes buffered per request (see bodyLimit). `false` (or
-    // turning security off entirely) resolves to Infinity, meaning no limit.
-    maxBodySize: off ? INF : resolveMax(o.maxBodySize),
-    etag: off ? false : o.etag !== false,
+    traversalProtection: o.traversalProtection !== false,
+    // Cap on the bytes buffered per request (see bodyLimit); `false` is Infinity
+    maxBodySize: resolveMax(o.maxBodySize),
+    etag: o.etag !== false,
     headers: headers2,
-    hsts: off ? null : val(o.hsts, "max-age=15552000; includeSubDomains")
+    hsts: val(o.hsts, "max-age=15552000; includeSubDomains")
   };
 }
 var CLIMBS = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
@@ -619,6 +624,7 @@ function wireSse(res, ctx) {
 
 // src/reply.ts
 var EXPIRED2 = (/* @__PURE__ */ new Date(0)).toUTCString();
+var DECODED = /^(br|deflate|gzip|x-gzip|zstd)$/i;
 var diskFile = async (path) => {
   const { basename, dirname, resolve } = await import("path");
   const full = resolve(path);
@@ -786,8 +792,9 @@ var Reply = class _Reply {
       for (const cookie of headers2.getSetCookie?.() ?? []) {
         merged.append("set-cookie", cookie);
       }
-      if (body.url && /^(br|gzip)$/.test(merged.get("content-encoding") || "")) {
+      if (body.url && DECODED.test(merged.get("content-encoding") || "")) {
         merged.delete("content-encoding");
+        merged.delete("content-length");
       }
       return new Response(body.body, {
         status: this.res.status ?? body.status,
@@ -813,6 +820,78 @@ var file = (...args) => r().file(...args);
 var redirect = (...args) => r().redirect(...args);
 var sse = (...args) => r().sse(...args);
 
+// src/boot/checks.ts
+var ROOT = {
+  auth: true,
+  cache: true,
+  cors: true,
+  onError: true,
+  onResponse: true,
+  openapi: true,
+  parser: true,
+  port: true,
+  public: true,
+  secrets: true,
+  security: true,
+  uploads: true
+};
+var ROUTE = {
+  body: true,
+  cache: true,
+  params: true,
+  parser: true,
+  query: true,
+  response: true,
+  schema: true,
+  uploads: true
+};
+function checkKeys(options, known, where) {
+  for (const [key, value] of Object.entries(options)) {
+    if (value === void 0 || Object.hasOwn(known, key)) continue;
+    const valid = Object.keys(known).join("`, `");
+    throw new Error(`Unknown option \`${key}\` in ${where}. Use \`${valid}\`.`);
+  }
+}
+function describe(value) {
+  if (typeof value === "string") return `"${value}"`;
+  if (value === null || typeof value !== "object") return String(value);
+  if (Array.isArray(value)) return "an array";
+  const name = value.constructor?.name;
+  return !name || name === "Object" ? "an object" : `a ${name}`;
+}
+function checkOptions(options) {
+  checkKeys(options, ROOT, "server()");
+}
+function checkMiddleware(fn, where) {
+  if (typeof fn !== "function") {
+    throw new Error(`${where} takes functions, got ${describe(fn)}.`);
+  }
+  if (fn.length > 2) {
+    throw new Error(
+      `${where} got a function with ${fn.length} arguments, like an Express middleware. It is only given \`ctx\`: return a reply to answer the request, or nothing to continue to the next function.` + (fn.length === 4 ? " To handle errors, use the `onError` option." : "")
+    );
+  }
+}
+function checkUse(args) {
+  if (typeof args[0] !== "string") return;
+  throw new Error(
+    `.use() takes no path, got "${args[0]}". Write the full path in each route of the router, and put a middleware for only some routes in a router with them.`
+  );
+}
+function checkRoute(where, options, fns) {
+  checkKeys(options, ROUTE, where);
+  for (const key of ["body", "query", "params", "response"]) {
+    const schema = options[key];
+    if (schema === void 0) continue;
+    if (typeof schema?.["~standard"]?.validate === "function") continue;
+    throw new Error(
+      `\`${key}\` in ${where} must be a Standard Schema, like one from zod (3.24 or later), valibot or arktype, got ${describe(schema)}.`
+    );
+  }
+  if (!fns.length) throw new Error(`${where} needs a function to run.`);
+  for (const fn of fns) checkMiddleware(fn, where);
+}
+
 // src/body/sniff.ts
 var ascii = (text) => [...text].map((char) => char.charCodeAt(0));
 var SIGNATURES = [
@@ -836,8 +915,6 @@ var SIGNATURES = [
   { type: "image/tiff", magic: [73, 73, 42, 0] },
   { type: "image/tiff", magic: [77, 77, 0, 42] },
   { type: "image/vnd.microsoft.icon", magic: [0, 0, 1, 0] },
-  { type: "image/avif", magic: ascii("ftypavif"), offset: 4 },
-  { type: "image/heic", magic: ascii("ftypheic"), offset: 4 },
   { type: "application/pdf", magic: ascii("%PDF-") },
   { type: "application/zip", magic: [80, 75, 3, 4] },
   { type: "application/gzip", magic: [31, 139] },
@@ -846,24 +923,63 @@ var SIGNATURES = [
   { type: "audio/ogg", magic: ascii("OggS") },
   { type: "audio/mpeg", magic: ascii("ID3") }
 ];
-var HEAD_SIZE = 32;
+var BRANDS = [
+  [/^avi[fs]/, "image/avif"],
+  [/^he[iv][cmsx]/, "image/heic"],
+  [/^qt/, "video/quicktime"],
+  [/^M4[ABP]/, "audio/mp4"],
+  [/^M4V/, "video/x-m4v"],
+  [/^3g2/, "video/3gpp2"],
+  [/^3g/, "video/3gpp"]
+];
+var brandType = (brand) => BRANDS.find(([regex]) => regex.test(brand))?.[1];
+function mp4Type(head) {
+  const size = new DataView(head.buffer, head.byteOffset).getUint32(0);
+  const text = String.fromCharCode(
+    ...head.subarray(0, Math.min(size, HEAD_SIZE))
+  );
+  const main = text.slice(8, 12);
+  if (/^m[is]f1/.test(main)) {
+    const others = text.slice(16).match(/.{4}/gs) ?? [];
+    const image = others.map(brandType).find((t) => t?.startsWith("image/"));
+    return image ?? "image/heif";
+  }
+  return brandType(main) ?? "video/mp4";
+}
+var mkvType = (head) => String.fromCharCode(...head.subarray(0, HEAD_SIZE)).includes("matroska") ? "video/x-matroska" : "video/webm";
+var HEAD_SIZE = 64;
 var matches = (head, { magic, offset = 0 }) => {
   if (head.length < offset + magic.length) return false;
   return magic.every((byte, i) => byte === null || head[offset + i] === byte);
 };
 function sniff(head) {
   for (const signature of SIGNATURES) {
-    if (matches(head, signature)) return signature.type;
+    if (!matches(head, signature)) continue;
+    if (signature.type === "video/mp4") return mp4Type(head);
+    if (signature.type === "video/webm") return mkvType(head);
+    return signature.type;
   }
   return null;
 }
-var KNOWN = new Set(SIGNATURES.map((s) => s.type));
+var KNOWN = /* @__PURE__ */ new Set([
+  ...SIGNATURES.map((s) => s.type),
+  ...BRANDS.map(([, type2]) => type2),
+  "image/heif",
+  "video/x-matroska",
+  "audio/webm"
+]);
+KNOWN.delete("video/quicktime");
 var isSniffable = (type2) => KNOWN.has((type2 || "").split(";")[0].trim().toLowerCase());
 var CONTAINED = {
-  "application/zip": (type2) => type2.endsWith("+zip") || type2.startsWith("application/vnd.openxmlformats-officedocument.") || type2.startsWith("application/vnd.oasis.opendocument.") || type2 === "application/java-archive" || type2 === "application/vnd.android.package-archive"
+  "application/zip": (type2) => type2.endsWith("+zip") || type2.startsWith("application/vnd.openxmlformats-officedocument.") || type2.startsWith("application/vnd.oasis.opendocument.") || type2 === "application/java-archive" || type2 === "application/vnd.android.package-archive",
+  // Whether there is any video inside is not in the first bytes
+  "video/mp4": (type2) => type2 === "audio/mp4",
+  "video/webm": (type2) => type2 === "audio/webm"
 };
+var UNKNOWN = "application/octet-stream";
+var TYPE = /^[\w!#$&^.+-]+\/[\w!#$&^.+-]+ *(;[\x20-\x7e]*)?$/;
 function resolveType(sniffed, declared) {
-  if (!sniffed) return declared;
+  if (!sniffed) return TYPE.test(declared) ? declared : UNKNOWN;
   const inside = CONTAINED[sniffed];
   const claim = (declared || "").split(";")[0].trim().toLowerCase();
   return inside?.(claim) ? claim : sniffed;
@@ -943,6 +1059,11 @@ function checkParserConflict(options, globalParser) {
     );
   }
 }
+var isPlain = (value) => {
+  if (value === null || typeof value !== "object") return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === null || Object.getPrototypeOf(proto) === null;
+};
 var Router = class _Router {
   // Assigned by the Server subclass; a bare router has none. Declared here so
   // route registration can check options against the global config.
@@ -963,24 +1084,17 @@ var Router = class _Router {
   // Registers one route: bakes the current middleware + the route's own
   // functions into a single flat `fns` list. A plain options object may sit
   // between the path and the handlers, and it's pulled out here.
-  handle(method, pathOrFn, ...rest) {
-    let path = "*";
-    if (typeof pathOrFn === "string") {
-      path = pathOrFn;
-    } else if (pathOrFn != null) {
-      rest.unshift(pathOrFn);
-    }
-    let options = {};
-    if (rest[0] != null && typeof rest[0] !== "function") {
-      options = rest.shift();
-    }
+  handle(method, ...args) {
+    const path = typeof args[0] === "string" ? args.shift() : "*";
+    const options = isPlain(args[0]) ? args.shift() : {};
+    checkRoute(`.${method}("${path}")`, options, args);
     checkParserConflict(options, this.settings?.parser);
     resolveCache(options.cache);
     if (options.uploads !== void 0) {
       options.uploads = resolveUploads(options.uploads);
     }
     const base3 = method === "socket" ? [] : this.middleware;
-    const fns = [...base3, ...rest].filter((fn) => fn != null);
+    const fns = [...base3, ...args];
     this.handlers[method].push({
       path,
       options,
@@ -988,31 +1102,32 @@ var Router = class _Router {
     });
     return this;
   }
-  socket(pathOrMid, optionsOrMid, ...middleware) {
-    return this.handle("socket", pathOrMid, optionsOrMid, ...middleware);
+  socket(...args) {
+    return this.handle("socket", ...args);
   }
-  get(pathOrMid, optionsOrMid, ...middleware) {
-    return this.handle("get", pathOrMid, optionsOrMid, ...middleware);
+  get(...args) {
+    return this.handle("get", ...args);
   }
-  head(pathOrMid, optionsOrMid, ...middleware) {
-    return this.handle("head", pathOrMid, optionsOrMid, ...middleware);
+  head(...args) {
+    return this.handle("head", ...args);
   }
-  post(pathOrMid, optionsOrMid, ...middleware) {
-    return this.handle("post", pathOrMid, optionsOrMid, ...middleware);
+  post(...args) {
+    return this.handle("post", ...args);
   }
-  put(pathOrMid, optionsOrMid, ...middleware) {
-    return this.handle("put", pathOrMid, optionsOrMid, ...middleware);
+  put(...args) {
+    return this.handle("put", ...args);
   }
-  patch(pathOrMid, optionsOrMid, ...middleware) {
-    return this.handle("patch", pathOrMid, optionsOrMid, ...middleware);
+  patch(...args) {
+    return this.handle("patch", ...args);
   }
-  delete(pathOrMid, optionsOrMid, ...middleware) {
-    return this.handle("delete", pathOrMid, optionsOrMid, ...middleware);
+  delete(...args) {
+    return this.handle("delete", ...args);
   }
-  options(pathOrMid, optionsOrMid, ...middleware) {
-    return this.handle("options", pathOrMid, optionsOrMid, ...middleware);
+  options(...args) {
+    return this.handle("options", ...args);
   }
   use(...args) {
+    checkUse(args);
     for (const arg of args) {
       if (arg instanceof _Router) {
         for (const m of Object.keys(arg.handlers)) {
@@ -1027,6 +1142,7 @@ var Router = class _Router {
           }
         }
       } else {
+        checkMiddleware(arg, ".use()");
         this.middleware.push(arg);
       }
     }
@@ -1035,6 +1151,12 @@ var Router = class _Router {
 };
 function router() {
   return new Router();
+}
+
+// src/boot/devLog.ts
+function devLog(scope, message) {
+  if (env.NODE_ENV !== "development") return;
+  console.log(`[server:${scope}] ${message}`);
 }
 
 // src/util/toArray.ts
@@ -1068,7 +1190,7 @@ var decodeJwt = (token) => {
     return {
       head,
       body,
-      sig,
+      sig: unb64url(sig),
       header: JSON.parse(dec.decode(unb64url(head))),
       claims: JSON.parse(dec.decode(unb64url(body)))
     };
@@ -1107,7 +1229,7 @@ async function verifyJwt(token, secret) {
     ok = await crypto.subtle.verify(
       "HMAC",
       key,
-      unb64url(t.sig),
+      t.sig,
       enc2.encode(`${t.head}.${t.body}`)
     );
     if (ok) break;
@@ -1152,7 +1274,7 @@ async function read(ctx, strategy) {
   if (!payload) {
     if (!inCookie(strategy)) throw errors_default.AUTH_INVALID_TOKEN();
     clearOnSend(ctx, NAME);
-    ctx.options.log?.message(
+    devLog(
       "auth",
       looksLikeOurs(token) ? "discarded a session cookie signed with a key that is not in SECRETS. If you rotated it, keep the previous value: secrets: [current, previous]" : "discarded a session cookie that was not issued by this app"
     );
@@ -1557,11 +1679,11 @@ function normalizeProviders(given) {
   if (Array.isArray(given)) {
     return Object.fromEntries(given.map((name) => [name, {}]));
   }
-  const map2 = {};
+  const map = {};
   for (const [name, raw] of Object.entries(given)) {
-    map2[name] = typeof raw === "string" ? { issuer: raw } : { ...raw };
+    map[name] = typeof raw === "string" ? { issuer: raw } : { ...raw };
   }
-  return map2;
+  return map;
 }
 function resolveProvider(name, options) {
   if (!options.issuer && !providers[name] && ISSUERS[name]) {
@@ -1579,8 +1701,8 @@ var RENAMED = {
   scope: "scopes"
 };
 function parseProviders(given) {
-  const map2 = normalizeProviders(given);
-  const list = Object.entries(map2).map(([name, options]) => {
+  const map = normalizeProviders(given);
+  const list = Object.entries(map).map(([name, options]) => {
     for (const [from, to] of Object.entries(RENAMED)) {
       if (options[from] !== void 0) {
         throw new Error(`Provider "${name}": \`${from}\` is now \`${to}\`.`);
@@ -1703,7 +1825,6 @@ function flowEntry(config2) {
   return {
     name: "flow",
     domain: config2.domain,
-    providers: list.map((one) => one.name),
     async user(ctx) {
       const payload = await read(ctx, strategy);
       if (!payload) return;
@@ -1743,7 +1864,7 @@ function instanceEntry(instance) {
   const raw = { parser: "stream" };
   const forward = (ctx) => instance.handler(
     new Request(ctx.url.href, {
-      method: ctx.method,
+      method: ctx.method.toUpperCase(),
       headers: ctx.headers,
       body: ctx.body,
       // Required by fetch whenever a body is a stream
@@ -1827,7 +1948,7 @@ function verifyEntry(options) {
         if (error?.code === "AUTH_ISSUER_UNREACHABLE") throw error;
         if (!options.cookie) throw error;
         clearOnSend(ctx, options.cookie);
-        ctx.options.log?.message(
+        devLog(
           "auth",
           `discarded a ${options.cookie} cookie that ${issuer} did not sign, or that has expired`
         );
@@ -1854,7 +1975,7 @@ async function check(token, issuer, allowed, claimNames) {
   const ok = await crypto.subtle.verify(
     algorithm.name === "ECDSA" ? { name: "ECDSA", hash: algorithm.hash } : algorithm,
     key,
-    unb64url(sig),
+    sig,
     enc3.encode(`${head}.${body}`)
   );
   if (!ok) throw errors_default.AUTH_INVALID_TOKEN();
@@ -1970,109 +2091,14 @@ function toEntry(auth2) {
   );
 }
 
-// src/boot/color.ts
-var map = {
-  reset: 0,
-  bright: 1,
-  dim: 2,
-  under: 4,
-  blink: 5,
-  reverse: 7,
-  black: 30,
-  red: 31,
-  green: 32,
-  yellow: 33,
-  blue: 34,
-  magenta: 35,
-  cyan: 36,
-  white: 37,
-  bgblack: 40,
-  bgred: 41,
-  bggreen: 42,
-  bgyellow: 43,
-  bgblue: 44,
-  bgmagenta: 45,
-  bgcyan: 46,
-  bgwhite: 47
-};
-var replace = (k) => {
-  if (process.env.NO_COLOR) return "";
-  if (!(k in map)) throw new Error(`"{${k}}" is not a valid color`);
-  return `\x1B[${map[k]}m`;
-};
-function color(str, ...vals) {
-  if (typeof str === "string") {
-    return str.replace(/\{(\w+)\}/g, (_m, k) => replace(k)).replace(/\{\/\w*\}/g, () => replace("reset"));
-  }
-  return color(str[0] + vals.map((v, i) => v + str[i + 1]).join(""));
-}
-
-// src/boot/logger.ts
-var STATUS_TEXT = {
-  200: "OK",
-  201: "Created",
-  202: "Accepted",
-  204: "No Content",
-  301: "Moved Permanently",
-  302: "Found",
-  303: "See Other",
-  304: "Not Modified",
-  307: "Temporary Redirect",
-  308: "Permanent Redirect",
-  400: "Bad Request",
-  401: "Unauthorized",
-  403: "Forbidden",
-  404: "Not Found",
-  405: "Method Not Allowed",
-  409: "Conflict",
-  413: "Payload Too Large",
-  422: "Unprocessable Entity",
-  429: "Too Many Requests",
-  500: "Internal Server Error",
-  502: "Bad Gateway",
-  503: "Service Unavailable"
-};
-var SCOPE_COLORS = {
-  start: "green",
-  api: "cyan"
-};
-var MODULE_COLOR = "magenta";
-var paint = (name, text) => `${color(`{${name}}`)}${text}${color("{/}")}`;
-function createLogger(level) {
-  const enabled = !!level;
-  const message = (scope, msg) => {
-    if (!enabled) return;
-    const c = SCOPE_COLORS[scope] || MODULE_COLOR;
-    console.log(paint(c, `[server:${scope}] ${msg}`));
-  };
-  const request = (ctx, res) => {
-    if (!enabled) return;
-    const method = ctx.method.toUpperCase();
-    const path = ctx.url.pathname;
-    const reqLen = Number(ctx.headers["content-length"]) || 0;
-    const resLen = Number(res.headers.get("content-length")) || 0;
-    const status2 = res.status;
-    const text = STATUS_TEXT[status2] || "";
-    const reqSize = reqLen ? ` ${formatBytes(reqLen)}` : "";
-    const resSize = resLen ? ` ${formatBytes(resLen)}` : "";
-    let line = `${method} ${path}${reqSize} \u2192 ${status2}${text ? ` ${text}` : ""}${resSize}`;
-    const location = res.headers.get("location");
-    if (location) line += ` \u2192 ${location}`;
-    message("api", line);
-  };
-  return {
-    level,
-    message,
-    start: (url) => message("start", url),
-    request
-  };
-}
-
 // src/boot/secrets.ts
 function resolveSecrets(option) {
   const given = option ?? globalThis.env.SECRETS?.split(",");
-  const list = toArray(given).map((one) => one?.trim()).filter(Boolean);
-  return list.length ? list : [`unsafe-${createId()}`];
+  return toArray(given).map((one) => one?.trim()).filter(Boolean);
+}
+function fallbackSecrets() {
+  let list;
+  return () => list ??= [`unsafe-${createId()}`];
 }
 
 // src/http/cors.ts
@@ -2096,7 +2122,8 @@ function resolveCors(option) {
     if (option.credentials) settings.credentials = true;
   }
   const origins = String(settings.origin).split(/\s*,\s*/);
-  if (settings.credentials && origins.includes("*")) {
+  const any = settings.origin === true || origins.includes("*");
+  if (settings.credentials && any) {
     throw new Error(
       "CORS `credentials: true` needs the exact origins allowed, like `cors: { origin: 'https://app.example.com', credentials: true }`; with any origin, every website could make logged-in requests."
     );
@@ -2140,17 +2167,20 @@ var wantsHtml = (ctx) => String(ctx?.headers?.accept || "").includes("text/html"
 var escapeHtml = (str) => String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 var safeCode = (code) => typeof code === "string" && /^[A-Za-z0-9_]{1,64}$/.test(code) ? code : null;
 var inline = (str) => escapeHtml(str).replace(/`([^`]+)`/g, "<code>$1</code>");
-function logLines(error) {
+function logLines(error, ctx) {
   const code = error?.code ? `${error.code}: ` : "";
   const hint = error?.hint ? `
   ${error.hint}` : "";
   const valid = safeCode(error?.code);
   const docs = valid ? `
   ${DOCS}#${valid.toLowerCase()}` : "";
-  return `${code}${error?.message ?? error}${hint}${docs}`;
+  const at = ctx ? ` (${ctx.method.toUpperCase()} ${ctx.url.pathname})` : "";
+  const frames = String(error?.stack ?? "").match(/^\s+at .+$/gm) ?? [];
+  const stack = frames.map((frame) => `
+${frame}`).join("");
+  return `${code}${error?.message ?? error}${at}${hint}${docs}${stack}`;
 }
-function devPage(error, ctx) {
-  const status2 = Number(error?.status) || 500;
+function devPage(error, ctx, status2) {
   const code = safeCode(error?.code);
   const link = code ? `${DOCS}#${code.toLowerCase()}` : null;
   const title = code ?? error?.name ?? "Error";
@@ -2179,11 +2209,14 @@ function devPage(error, ctx) {
 }
 function defaultOnError(thrown, ctx) {
   const error = thrown instanceof Response ? new Error("A Response was thrown; return it instead of throwing it") : thrown;
-  const claimed = Number(error?.status);
+  const stored = error?.name === "BucketError";
+  const missing = stored && error.code === "INVALID_PATH";
+  const claimed = missing ? 404 : stored ? 500 : Number(error?.status);
   const status2 = Number.isInteger(claimed) && claimed >= 400 && claimed <= 599 ? claimed : 500;
-  if (status2 >= 500) console.error(`[server:error] ${logLines(error)}`);
+  if (status2 >= 500 || missing)
+    console.error(`[server:error] ${logLines(error, ctx)}`);
   if (ctx?.platform?.production === false && wantsHtml(ctx)) {
-    return new Response(devPage(error, ctx), {
+    return new Response(devPage(error, ctx, status2), {
       status: status2,
       headers: {
         "content-type": "text/html; charset=utf-8",
@@ -2194,6 +2227,7 @@ function defaultOnError(thrown, ctx) {
       }
     });
   }
+  if (missing) return new Response("Not Found", { status: status2 });
   const body = status2 < 500 ? error?.message : "Server Error";
   return new Response(body || "Server Error", { status: status2 });
 }
@@ -2224,16 +2258,16 @@ function rejectMisplacedOptions(options) {
       "The `secret` option is now `secrets`, and takes one key or several: `secrets: [current, previous]` signs with the first and verifies with any, so rotating a key no longer signs everyone out."
     );
   }
+  if (opts.log !== void 0) {
+    throw new Error(
+      "The `log` option is gone. To log each request, use `onResponse: (res, ctx) => console.log(ctx.method, ctx.url.pathname, res.status)`."
+    );
+  }
   if (env.SECRET && !env.SECRETS) {
     throw new Error(
       "The SECRET environment variable is now SECRETS, a comma-separated list. Rename it, or every token signed with the old key breaks."
     );
   }
-}
-function resolveLogLevel(raw) {
-  if (raw === true) return "info";
-  if (raw === false) return void 0;
-  return raw;
 }
 function resolveOpenapi(option) {
   if (!option) return void 0;
@@ -2241,38 +2275,26 @@ function resolveOpenapi(option) {
   if (typeof option === "string") return { path: option };
   return { path: "/openapi.json", ...option };
 }
-function checkAuthSecret(settings, production) {
+function checkAuthSecret(settings, secrets, production) {
   if (settings.auth?.name !== "flow") return;
-  if (!settings.secrets[0].startsWith("unsafe-")) return;
+  if (secrets.length && !secrets[0].startsWith("unsafe-")) return;
   const message = "Auth needs a stable secret: credentials are signed with it, and the random per-process fallback breaks them on restart and across instances. Set the SECRETS environment variable (or the `secrets` option).";
   if (production) throw new Error(message);
   console.warn(`[server:auth] ${message}`);
 }
-function logSummary(settings, options) {
-  const { log } = settings;
-  const loc = (v) => typeof v === "string" ? v : "enabled";
-  if (settings.auth) {
-    const { name, providers: providers2 } = settings.auth;
-    log.message("auth", `${providers2?.join(",") ?? name} enabled`);
-  }
-  if (settings.public) log.message("public", loc(options.public));
-  if (settings.uploads) log.message("uploads", loc(options.uploads));
-  if (settings.cors) {
-    const { origin } = settings.cors;
-    log.message("cors", origin === true ? "*" : String(origin));
-  }
-  if (settings.cache !== void 0) log.message("cache", loc(options.cache));
-  if (settings.openapi) log.message("openapi", settings.openapi.path);
-}
 function config(options, platform) {
   rejectMisplacedOptions(options);
+  checkOptions(options);
   const publicDir = options.public || env.PUBLIC;
   const auth2 = options.auth || env.AUTH;
+  const secrets = resolveSecrets(options.secrets);
+  const fallback = fallbackSecrets();
   const settings = {
     // `env.PORT` is a string, so coerce it: `settings.port` is a number
     port: options.port || Number(env.PORT) || 3e3,
-    secrets: resolveSecrets(options.secrets),
-    log: createLogger(resolveLogLevel(options.log ?? env.LOG_LEVEL)),
+    get secrets() {
+      return secrets.length ? secrets : fallback();
+    },
     parser: options.parser ?? "auto",
     security: resolveSecurity(options.security),
     // Kept raw, resolved per request in applyCache, so a route can override it
@@ -2286,9 +2308,8 @@ function config(options, platform) {
     onError: options.onError || defaultOnError,
     onResponse: options.onResponse
   };
-  checkAuthSecret(settings, platform.production);
+  checkAuthSecret(settings, secrets, platform.production);
   resolveCache(settings.cache);
-  logSummary(settings, options);
   return settings;
 }
 
@@ -2300,7 +2321,7 @@ function createWebsocket(sockets, handlers) {
     const ctx = { socket, sockets, body, user };
     for (const route of routes) {
       for (const fn of route.fns) {
-        Promise.resolve(fn(ctx)).catch((error) => {
+        (async () => fn(ctx))().catch((error) => {
           console.error(`[server:socket] ${event} handler failed:`, error);
         });
       }
@@ -2349,6 +2370,23 @@ function getMachine() {
   const production = getProduction();
   announceDefault(production);
   return { provider: getProvider(), runtime: getRuntime(), production };
+}
+
+// src/boot/unserved.ts
+var watching = false;
+var served = false;
+var markServed = () => {
+  served = true;
+};
+function warnIfUnserved() {
+  if (watching) return;
+  watching = true;
+  process.once("beforeExit", () => {
+    if (served) return;
+    console.warn(
+      "[server:start] The app was created but never served. Bun serves the default export of the file it runs: `export default server()...`."
+    );
+  });
 }
 
 // src/auth/index.ts
@@ -2631,16 +2669,11 @@ function bodyKind(contentType) {
 }
 
 // src/body/bodyParts.ts
-var extByMime = {};
-for (const ext in mimes_default) extByMime[mimes_default[ext].split(";")[0].trim()] = ext;
-function keyFor(type2) {
-  const ext = extByMime[type2.split(";")[0].trim()];
-  return `${createId()}${ext ? `.${ext}` : ""}`;
-}
+import { Memory } from "bucket";
+var keyFor = async (type2) => (await Memory().create("", { type: type2 })).path;
 async function discard(file2) {
   try {
-    const drop = file2.remove ?? file2.delete;
-    await drop?.call(file2);
+    await file2.delete?.();
   } catch {
   }
 }
@@ -2732,7 +2765,7 @@ async function checkSize(part, added) {
     );
   }
 }
-function openFile(part) {
+async function openFile(part) {
   const head = Buffer.concat(part.head);
   const sniffed = sniff(head);
   const type2 = resolveType(sniffed, part.declared);
@@ -2751,11 +2784,13 @@ function openFile(part) {
       write: part.bucket.create(readable, write)
     };
   } else {
-    const handle = part.bucket.file(keyFor(type2));
+    const key = await keyFor(type2);
+    const handle = part.bucket.file(key);
     part.opened = {
       type: type2,
       controller,
       handle,
+      key,
       write: handle.write(readable, write).then(() => handle)
     };
   }
@@ -2782,7 +2817,7 @@ async function feedPart(part, data) {
     part.head.push(data);
     part.headSize += data.length;
     if (part.headSize < HEAD_SIZE) return;
-    openFile(part);
+    await openFile(part);
     const head = Buffer.concat(part.head);
     await push(part.opened, head);
     part.size += head.length;
@@ -2802,7 +2837,7 @@ async function endPart(part, body) {
   }
   if (part.kind !== "file") return;
   if (!part.opened) {
-    openFile(part);
+    await openFile(part);
     const head = Buffer.concat(part.head);
     if (head.length) {
       await push(part.opened, head);
@@ -2822,9 +2857,11 @@ async function endPart(part, body) {
       limit: String(minFileSize)
     });
   }
+  part.budget.stored.push(file2);
   addField(body, part.name, {
     name: part.filename,
-    path: file2.path,
+    // Bun's S3 files have no `path`
+    path: file2.path ?? opened.key,
     type: opened.type,
     size: part.size
   });
@@ -2844,8 +2881,8 @@ function getBoundary(header) {
   return null;
 }
 var BREAK = Buffer.from("\r\n\r\n");
-async function parseMultipart(stream, boundary, bucket2, limits, max = INF, signal) {
-  const budget = { used: 0, max: INF, files: 0 };
+async function parseMultipart(stream, boundary, bucket2, limits, max = INF, signal, stored = []) {
+  const budget = { used: 0, max: INF, files: 0, stored };
   const delim = Buffer.from(`\r
 --${boundary}`);
   const body = {};
@@ -2952,14 +2989,14 @@ function parseUrlEncoded(text) {
   }
   return out;
 }
-async function streamRawToBucket(stream, type2, bucket2, limits, signal) {
+async function streamRawToBucket(stream, type2, bucket2, limits, signal, stored = []) {
   const part = makeFilePart(
     "body",
     "upload",
     type2,
     bucket2,
     limits,
-    { used: 0, max: INF, files: 0 },
+    { used: 0, max: INF, files: 0, stored },
     signal
   );
   for await (const chunk of asIterable(stream)) {
@@ -2969,7 +3006,7 @@ async function streamRawToBucket(stream, type2, bucket2, limits, signal) {
   await endPart(part, body);
   return part.size ? body.body : void 0;
 }
-async function parseBody(input, contentType, dest, max = INF, length, signal) {
+async function parseBody(input, contentType, dest, max = INF, length, signal, stored = []) {
   const type2 = Array.isArray(contentType) ? contentType[0] : contentType;
   let bucket2;
   let limits = {};
@@ -2990,7 +3027,8 @@ async function parseBody(input, contentType, dest, max = INF, length, signal) {
       bucket2,
       limits,
       max,
-      signal
+      signal,
+      stored
     );
   }
   if (kind === "text") {
@@ -2999,7 +3037,12 @@ async function parseBody(input, contentType, dest, max = INF, length, signal) {
   }
   if (kind === "json") {
     const buf = await toBuffer(input, max);
-    return buf.length ? JSON.parse(buf.toString("utf-8")) : void 0;
+    if (!buf.length) return void 0;
+    try {
+      return JSON.parse(buf.toString("utf-8"));
+    } catch {
+      throw errors_default.BODY_INVALID_JSON();
+    }
   }
   if (kind === "form") {
     const buf = await toBuffer(input, max);
@@ -3019,13 +3062,24 @@ async function parseBody(input, contentType, dest, max = INF, length, signal) {
       limit: String(maxFileSize)
     });
   }
-  return streamRawToBucket(toStream(input), type2, bucket2, limits, signal);
+  return streamRawToBucket(
+    toStream(input),
+    type2,
+    bucket2,
+    limits,
+    signal,
+    stored
+  );
 }
 
 // src/body/body.ts
 var bodies = /* @__PURE__ */ new WeakMap();
 function setBody(ctx, body) {
   if (body) bodies.set(ctx, body);
+}
+var uploaded = /* @__PURE__ */ new WeakMap();
+async function discardUploads(ctx) {
+  await Promise.all((uploaded.get(ctx) ?? []).map(discard));
 }
 async function resolveBody(ctx, mode = "auto", max = resolveMax(void 0)) {
   const stream = bodies.get(ctx);
@@ -3054,13 +3108,16 @@ async function resolveBody(ctx, mode = "auto", max = resolveMax(void 0)) {
       }
     })
   );
+  const stored = [];
+  uploaded.set(ctx, stored);
   const parsed = await parseBody(
     counted,
     ctx.headers["content-type"],
     ctx.options.uploads,
     max,
     Number.isFinite(declared) ? declared : void 0,
-    ctx.signal
+    ctx.signal,
+    stored
   );
   if (size && !ctx.headers["content-length"]) {
     ctx.headers["content-length"] = String(size);
@@ -3168,7 +3225,8 @@ function createContext(app, {
   const method = rawMethod?.toLowerCase() || "get";
   const headers2 = parseHeaders_default(rawHeaders);
   const cookies2 = parseCookies(headers2.cookie);
-  const url = new URL(rawUrl.replace(/\/$/, ""));
+  const url = new URL(rawUrl);
+  if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/$/, "");
   const { trustProxy } = app.settings.security;
   const platformHeader = PLATFORM_IP[app.platform.provider ?? ""];
   forwarded(url, headers2, isTrusted(normalize(remoteAddress), trustProxy));
@@ -3234,7 +3292,16 @@ async function parseResponse(out, ctx) {
   wireSse(out, ctx);
   return out;
 }
+function writable(out) {
+  try {
+    out.headers.delete("x-frozen");
+    return out;
+  } catch {
+    return new Response(out.body, out);
+  }
+}
 async function finalize(out, ctx) {
+  out = writable(out);
   applyCors(out, ctx);
   applySecurity(out, ctx);
   out = await applyCache(out, ctx);
@@ -3276,11 +3343,11 @@ async function validateRequest(ctx, options) {
   }
   if (options.query) {
     const query = await run(options.query, ctx.url.query || {}, "query");
-    replace2(ctx.url.query, query);
+    replace(ctx.url.query, query);
   }
   if (options.params) {
     const params = await run(options.params, ctx.url.params || {}, "params");
-    replace2(ctx.url.params, params);
+    replace(ctx.url.params, params);
   }
 }
 async function validateResponse(out, options) {
@@ -3288,7 +3355,7 @@ async function validateResponse(out, options) {
   if (out?.constructor !== Object && !Array.isArray(out)) return out;
   return await run(options.response, out, "response");
 }
-function replace2(target2, values) {
+function replace(target2, values) {
   for (const key of Object.keys(target2)) delete target2[key];
   Object.assign(target2, values);
 }
@@ -3307,7 +3374,6 @@ async function handleRequest(app, reqInfo) {
       res = await finalize(await runOnError(error, ctx), ctx);
     }
   }
-  ctx.options.log.request(ctx, res);
   if (res.body && ctx.method === "head") {
     res.body.cancel().catch(() => {
     });
@@ -3365,13 +3431,18 @@ async function getResponse(app, ctx) {
       await resolveUser(app, ctx);
       await checkUploads(ctx);
     }
-    ctx.body = await resolveBody(
-      ctx,
-      ctx.options.parser,
-      ctx.options.security.maxBodySize
-    );
+    try {
+      ctx.body = await resolveBody(
+        ctx,
+        ctx.options.parser,
+        ctx.options.security.maxBodySize
+      );
+      if (route) await validateRequest(ctx, route.options);
+    } catch (error) {
+      await discardUploads(ctx);
+      throw error;
+    }
     if (route) {
-      await validateRequest(ctx, route.options);
       for (const cb of route.fns) {
         const res = await validateResponse(await cb(ctx), route.options);
         const out = await parseResponse(res, ctx);
@@ -3663,7 +3734,8 @@ var Fetchable = async (app, request, env2) => {
       timeout: env2?.timeout ? (seconds2) => env2.timeout(request, seconds2) : void 0
     };
     return await handleRequest(app, reqInfo);
-  } catch {
+  } catch (error) {
+    console.error("[server:error]", error);
     return new Response("Server Error", { status: 500 });
   }
 };
@@ -3686,11 +3758,13 @@ var Node = async (app) => {
           url: `${tls ? "https" : "http"}://${host}${request.url || "/"}`,
           signal: controller.signal,
           remoteAddress: request.socket.remoteAddress || "",
-          // Pull-based, so nothing leaves the socket until resolveBody reads it
-          body: ReadableStream.from(request)
+          // Pull-based, so nothing leaves the socket until resolveBody reads
+          // it. A GET or HEAD has none, as with a standard Request.
+          body: /^(GET|HEAD)$/i.test(request.method || "GET") ? null : ReadableStream.from(request)
         };
         out = await handleRequest(app, reqInfo);
-      } catch {
+      } catch (error) {
+        console.error("[server:error]", error);
         response.writeHead(500);
         response.end("Server Error");
         return;
@@ -3700,7 +3774,7 @@ var Node = async (app) => {
   );
   await attachWebsocket(server2, app);
   server2.listen(app.settings.port, () => {
-    app.settings.log.start(`http://localhost:${app.settings.port}/`);
+    devLog("start", `http://localhost:${app.settings.port}/`);
   });
   return server2;
 };
@@ -3805,7 +3879,7 @@ var Server = class extends Router {
     if (this.platform.runtime === "node") {
       Node(this).catch((error) => console.error("[server:start]", error));
     } else if (this.platform.runtime === "bun") {
-      this.settings.log.start(`http://localhost:${this.settings.port}/`);
+      warnIfUnserved();
     }
     const app = this;
     app.use(timer);
@@ -3820,7 +3894,10 @@ var Server = class extends Router {
   }
   // Bound fields, not methods: a runtime that plucks the handler off the app
   // (`const { fetch } = app`) still gets one that knows its server.
-  fetch = (req, env2) => Fetchable(this, req, env2);
+  fetch = (req, env2) => {
+    markServed();
+    return Fetchable(this, req, env2);
+  };
   test = () => ServerTest(this);
 };
 function server(options) {

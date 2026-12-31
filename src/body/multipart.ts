@@ -1,4 +1,4 @@
-import type { Bucket } from "..";
+import type { Bucket, BucketFile } from "..";
 import { INF, tooLarge } from "./bodyLimit";
 import type { LimitOptions } from "./upload";
 import {
@@ -40,9 +40,10 @@ export default async function parseMultipart(
   limits: LimitOptions,
   max: number = INF,
   signal?: AbortSignal,
+  stored: BucketFile[] = [],
 ): Promise<Record<string, any>> {
   // Shared by every part, so `maxTotalSize` bounds the request, not each file
-  const budget: Budget = { used: 0, max: INF, files: 0 };
+  const budget: Budget = { used: 0, max: INF, files: 0, stored };
   // Every part is preceded by `\r\n--boundary`. Prepend a CRLF so the very first
   // boundary (which has none) matches the same delimiter as the rest.
   const delim = Buffer.from(`\r\n--${boundary}`);

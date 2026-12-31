@@ -107,6 +107,9 @@ describe("cors", () => {
     expect(() =>
       server({ cors: { origin: ["https://a.com", "*"], credentials: true } }),
     ).toThrow("needs the exact origins");
+    // Not in the types, but common in plain JS coming from Express
+    const cors = { origin: true, credentials: true } as any;
+    expect(() => server({ cors })).toThrow("needs the exact origins");
   });
 
   it("auto-handles the preflight OPTIONS request", async () => {

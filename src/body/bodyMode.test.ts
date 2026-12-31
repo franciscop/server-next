@@ -149,7 +149,7 @@ describe("Node adapter parity", () => {
   let http: any;
 
   beforeAll(async () => {
-    const app = server({ port, log: false })
+    const app = server({ port })
       .post("/parse", (ctx) => ctx.body)
       .post("/raw", { parser: "raw" }, (ctx) => ({
         isBuffer: Buffer.isBuffer(ctx.body),

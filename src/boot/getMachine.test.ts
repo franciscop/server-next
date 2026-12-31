@@ -56,7 +56,7 @@ describe("platform.production", () => {
 
   it("hides the development error page in production", async () => {
     vars.NODE_ENV = "production";
-    const res = await server({ log: false })
+    const res = await server()
       .get("/", () => "hi")
       .test()
       .get("/nope", { headers: { accept: "text/html" } });

@@ -6,6 +6,12 @@ const app = (options?: any): any => server(options);
 const fn = () => "ok";
 
 describe("mistakes fail at startup", () => {
+  it("says how to log requests without the old `log` option", () => {
+    expect(() => app({ log: "info" })).toThrow(
+      /`log` option is gone.*onResponse/,
+    );
+  });
+
   it("rejects a path in .use()", () => {
     const message = /\.use\(\) takes no path, got "\/api"/;
     expect(() => app().use("/api", router().get("/", fn))).toThrow(message);

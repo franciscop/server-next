@@ -1,5 +1,5 @@
 // Byte sizes in both directions: '10mb' → number for the limits, and
-// number → '1.5kb' for the log line and the 413 message, so the string a user
+// number → '1.5kb' for the 413 message, so the string a user
 // configures and the string they read back can never drift apart.
 const UNITS = ["b", "kb", "mb", "gb", "tb"];
 

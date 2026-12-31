@@ -1,5 +1,5 @@
 import ServerError from "../errors";
-import type { Bucket } from "..";
+import type { Bucket, BucketFile } from "..";
 import { INF, tooLarge } from "./bodyLimit";
 import { asIterable, endPart, feedPart, makeFilePart } from "./bodyParts";
 import bodyKind from "./bodyKind";
@@ -68,6 +68,7 @@ async function streamRawToBucket(
   bucket: Bucket,
   limits: LimitOptions,
   signal?: AbortSignal,
+  stored: BucketFile[] = [],
 ): Promise<any> {
   const part = makeFilePart(
     "body",
@@ -75,7 +76,7 @@ async function streamRawToBucket(
     type,
     bucket,
     limits,
-    { used: 0, max: INF, files: 0 },
+    { used: 0, max: INF, files: 0, stored },
     signal,
   );
   for await (const chunk of asIterable(stream)) {
@@ -97,6 +98,7 @@ export default async function parseBody(
   max: number = INF,
   length?: number,
   signal?: AbortSignal,
+  stored: BucketFile[] = [],
 ): Promise<any> {
   const type = Array.isArray(contentType) ? contentType[0] : contentType;
 
@@ -127,6 +129,7 @@ export default async function parseBody(
       limits,
       max,
       signal,
+      stored,
     );
   }
 
@@ -177,5 +180,12 @@ export default async function parseBody(
     });
   }
   // A raw file always declared its type: no type at all is read as text
-  return streamRawToBucket(toStream(input), type!, bucket, limits, signal);
+  return streamRawToBucket(
+    toStream(input),
+    type!,
+    bucket,
+    limits,
+    signal,
+    stored,
+  );
 }

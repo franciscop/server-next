@@ -1,3 +1,4 @@
+import devLog from "../boot/devLog";
 import { clearOnSend } from "../http/createCookies";
 import { parse } from "../util/duration";
 import { decodeJwt, signJwt, verifyJwt } from "./jwt";
@@ -89,7 +90,7 @@ export async function read(
     clearOnSend(ctx, NAME);
     // One of these has a fix, and it is the one worth naming. Never log the
     // token or its claims: unverified, they are attacker-controlled.
-    ctx.options.log?.message(
+    devLog(
       "auth",
       looksLikeOurs(token)
         ? "discarded a session cookie signed with a key that is not in " +

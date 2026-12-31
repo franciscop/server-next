@@ -5,12 +5,14 @@ import { Readable } from "node:stream";
 
 export type StandardIssue = {
   readonly message: string;
-  readonly path?: readonly (
-    | PropertyKey
-    | {
-        readonly key: PropertyKey;
-      }
-  )[];
+  readonly path?:
+    | readonly (
+        | PropertyKey
+        | {
+            readonly key: PropertyKey;
+          }
+      )[]
+    | undefined;
 };
 export interface StandardSchemaV1<Input = unknown, Output = Input> {
   readonly "~standard": {
@@ -33,10 +35,12 @@ export interface StandardSchemaV1<Input = unknown, Output = Input> {
               issues: readonly StandardIssue[];
             }
         >;
-    readonly types?: {
-      readonly input: Input;
-      readonly output: Output;
-    };
+    readonly types?:
+      | {
+          readonly input: Input;
+          readonly output: Output;
+        }
+      | undefined;
   };
 }
 export type SchemaOutput<S, Fallback> = [S] extends [
@@ -66,7 +70,7 @@ declare class ServerError extends Error {
   code: string;
   status: number;
   hint?: string;
-  constructor(code: string, status: number, message: string, vars?: Variables);
+  constructor(code: string, status: number, message?: string, vars?: Variables);
   static extend(
     errors: Record<string, ExtendError>,
   ): Record<string, ExtendError>;
@@ -98,7 +102,7 @@ export type BucketFile = {
   stream(opts?: ReadOptions): ReadableStream;
   slice?(start: number, end?: number): BucketFile;
   bytes(opts?: ReadOptions): Promise<Uint8Array>;
-  remove?(opts?: ReadOptions): Promise<unknown>;
+  delete?(opts?: ReadOptions): Promise<unknown>;
 };
 export type Bucket = {
   file(name: string): BucketFile;
@@ -144,13 +148,6 @@ type CorsOptions =
       headers?: string | string[];
       credentials?: boolean;
     };
-export type LogLevel = "info";
-export type Logger = {
-  level?: LogLevel;
-  message: (scope: string, message: string) => void;
-  start: (url: string) => void;
-  request: (ctx: Context, res: Response) => void;
-};
 type TrustProxy = boolean | (string & {});
 export type SecurityOptions = {
   trustProxy?: TrustProxy;
@@ -268,7 +265,6 @@ type AuthContext = Pick<
   Partial<Pick<Context, "auth">>;
 export type AuthEntry = {
   name: string;
-  providers?: string[];
   user: (ctx: AuthContext) => Promise<any>;
   domain?: string;
   routes?: () => Router;
@@ -470,8 +466,7 @@ export type Options<A = AuthOption> = {
       };
   onError?: OnError;
   onResponse?: OnResponse;
-  log?: LogLevel | boolean;
-  security?: boolean | SecurityOptions;
+  security?: SecurityOptions;
   parser?: Parser;
   cache?: CacheOption;
 };
@@ -496,7 +491,6 @@ export type Settings = {
   };
   onError: OnError;
   onResponse?: OnResponse;
-  log: Logger;
   security: SecuritySettings;
   parser: Parser;
   cache?: CacheOption;
@@ -593,7 +587,7 @@ declare class Router<C extends ContextTypes = {}> {
   protected settings?: Settings;
   middleware: Middleware[];
   handlers: Record<Method, Route[]>;
-  handle(method: Method, pathOrFn?: any, ...rest: any[]): this;
+  handle(method: Method, ...args: any[]): this;
   socket<Path extends string>(path: Path, ...middleware: Mids<C, Path>): this;
   socket(...middleware: Fn<C>[]): this;
   socket<RO extends Exact<RO>>(

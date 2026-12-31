@@ -1,6 +1,6 @@
 import type { Context, Route, Server, Settings } from "..";
 import { resolveUser } from "../auth";
-import { resolveBody } from "../body/body";
+import { discardUploads, resolveBody } from "../body/body";
 import bodyKind from "../body/bodyKind";
 import createContext, { type ContextParts } from "../context/createContext";
 import isValidMethod from "../context/isValidMethod";
@@ -18,7 +18,7 @@ export default async function handleRequest(
 ): Promise<Response> {
   const ctx = createContext(app, reqInfo);
   let res = await getResponse(app, ctx);
-  // Nobody is left to read it, so there is nothing to finalize, hook or log
+  // Nobody is left to read it, so there is nothing to finalize or hook
   if (ctx.signal.aborted) return res;
   // One exit for every response, routes and onError output alike: CORS,
   // security headers, cache/ETag, credential clearing and Server-Timing.
@@ -36,8 +36,6 @@ export default async function handleRequest(
       res = await finalize(await runOnError(error, ctx), ctx);
     }
   }
-  // Log the request once the final response is known (no-op unless `log` is on)
-  ctx.options.log.request(ctx, res);
   // HEAD keeps the headers (type, cache, ETag...) and drops the body
   if (res.body && ctx.method === "head") {
     res.body.cancel().catch(() => {});
@@ -133,16 +131,22 @@ async function getResponse(app: Server, ctx: Context): Promise<Response> {
     // Now that the route (and its `parser` mode) is known, read the body once.
     // A `stream` route gets the unread stream; every middleware runs after
     // this, so they all see a read body.
-    ctx.body = await resolveBody(
-      ctx,
-      ctx.options.parser,
-      ctx.options.security.maxBodySize,
-    );
-
-    if (route) {
+    try {
+      ctx.body = await resolveBody(
+        ctx,
+        ctx.options.parser,
+        ctx.options.security.maxBodySize,
+      );
       // The route's schemas run before any of its fns, so even the middleware
       // only ever see validated, typed values.
-      await validateRequest(ctx, route.options);
+      if (route) await validateRequest(ctx, route.options);
+    } catch (error) {
+      // No handler will run, so nobody else could remove its files
+      await discardUploads(ctx);
+      throw error;
+    }
+
+    if (route) {
       for (const cb of route.fns) {
         // A plain object/array return is the JSON payload the `response`
         // schema describes, so it's checked before being serialized.

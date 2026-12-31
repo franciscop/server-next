@@ -37,10 +37,8 @@ export type BucketFile = {
   // Used to answer HTTP Range requests for static assets.
   slice?(start: number, end?: number): BucketFile;
   bytes(opts?: ReadOptions): Promise<Uint8Array>;
-  // Deleting is spelled remove() by `bucket`. Some adapters (Bun's S3 client)
-  // call it delete() instead, which is looked up at runtime rather than typed:
-  // `bucket`'s own files keep a protected `delete`, which cannot be widened.
-  remove?(opts?: ReadOptions): Promise<unknown>;
+  // Optional: without it, the files of a refused request stay in the bucket.
+  delete?(opts?: ReadOptions): Promise<unknown>;
 };
 
 // Mirrors the `bucket` library's IBucket. The framework only ever needs

@@ -1,23 +1,19 @@
 import server, { redirect } from "../..";
 
-// Logging demo. Run this file and watch your console:
+// Logging demo. Run this file, make some requests and watch your console:
 //
-//   $ node index.js        (or: bun index.js)
-//   [server:uploads] ./uploads
-//   [server:start] http://localhost:3000/
-//
-// `log: 'info'` turns it on; without it (the default) nothing is logged. You can
-// also enable it from the environment with `LOG_LEVEL=info node index.js`.
-//
-// Then make some requests and watch the colored [server:api] lines:
-//
-//   curl localhost:3000/                            GET  / → 200 OK
-//   curl -X POST -d 'hi there' localhost:3000/echo  POST /echo 8b → 200 OK 8b
-//   curl -i localhost:3000/old                      GET  /old → 302 Found → /
-//   curl localhost:3000/missing                     GET  /missing → 404 Not Found
+//   curl localhost:3000/                            get / 200 1ms
+//   curl -X POST -d 'hi there' localhost:3000/echo  post /echo 200 1ms
+//   curl -i localhost:3000/old                      get /old 302 1ms
+//   curl localhost:3000/missing                     get /missing 404 1ms
 
-export default server({ log: "info", uploads: "./uploads" })
-  .get("/", () => "Hello! Watch the [server:api] logs in your console.\n")
+export default server({
+  onResponse: (res, ctx) => {
+    const time = Math.round(performance.now() - ctx.init);
+    console.log(ctx.method, ctx.url.pathname, res.status, `${time}ms`);
+  },
+})
+  .get("/", () => "Hello! Watch the requests in your console.\n")
   .post("/echo", (ctx) => ctx.body)
   .get("/old", () => redirect("/"))
   .get("/slow", async () => {

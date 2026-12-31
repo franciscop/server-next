@@ -5,7 +5,7 @@ import server from ".";
 // object silently changes how every later request is parsed.
 describe("the test client leaves the caller's objects alone", () => {
   it("does not stamp content-type onto a reused headers object", async () => {
-    const api = server({ log: false })
+    const api = server()
       .post("/", (ctx) => ({ type: ctx.headers["content-type"] }))
       .test();
     const shared = { headers: { authorization: "Bearer x" } };
@@ -16,7 +16,7 @@ describe("the test client leaves the caller's objects alone", () => {
   });
 
   it("keeps a multipart upload multipart after a JSON request", async () => {
-    const api = server({ log: false, uploads: false })
+    const api = server({ uploads: false })
       .post("/", (ctx: any) => ({ fields: Object.keys(ctx.body ?? {}) }))
       .test();
     const shared = { headers: { authorization: "Bearer x" } };
@@ -34,7 +34,7 @@ describe("the test client leaves the caller's objects alone", () => {
   });
 
   it("does not add a headers key to an options object without one", async () => {
-    const api = server({ log: false })
+    const api = server()
       .get("/", () => "hi")
       .test();
     const shared: Record<string, unknown> = {};
@@ -45,7 +45,7 @@ describe("the test client leaves the caller's objects alone", () => {
   });
 
   it("accepts the other RequestInit header shapes", async () => {
-    const api = server({ log: false })
+    const api = server()
       .get("/", (ctx) => ({ via: ctx.headers["x-via"] }))
       .test();
 

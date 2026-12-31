@@ -10,7 +10,6 @@ import type {
 } from "./body/upload";
 import type { Bucket, BucketFile } from "./body/bucket";
 import type { CorsOptions, CorsSettings } from "./http/cors";
-import type { Logger, LogLevel } from "./boot/logger";
 import type { SecurityOptions, SecuritySettings } from "./http/security";
 import type { Time } from "./middle/timer";
 import type { AuthMeta, AuthOption, AuthSettings } from "./auth/types";
@@ -30,7 +29,6 @@ export type {
   UploadedFile,
 } from "./body/upload";
 export type { CorsSettings } from "./http/cors";
-export type { Logger, LogLevel } from "./boot/logger";
 export type { SecurityOptions, SecuritySettings } from "./http/security";
 export type { Cookie } from "./http/createCookies";
 export type { Time } from "./middle/timer";
@@ -160,8 +158,7 @@ export type Options<A = AuthOption> = {
     | { path?: string; title?: string; description?: string; version?: string };
   onError?: OnError;
   onResponse?: OnResponse;
-  log?: LogLevel | boolean;
-  security?: boolean | SecurityOptions;
+  security?: SecurityOptions;
   // How request bodies are read into ctx.body (default 'auto')
   parser?: Parser;
   cache?: CacheOption;
@@ -186,7 +183,6 @@ export type Settings = {
   };
   onError: OnError;
   onResponse?: OnResponse;
-  log: Logger;
   security: SecuritySettings;
   parser: Parser;
   cache?: CacheOption;

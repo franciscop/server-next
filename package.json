@@ -67,7 +67,7 @@
   },
   "dependencies": {
     "antarctic": "^0.9.0",
-    "bucket": "^0.26.0"
+    "bucket": "^0.27.1"
   },
   "devDependencies": {
     "@endosome/dts-bundle-generator": "9.6.0",

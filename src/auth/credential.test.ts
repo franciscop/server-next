@@ -97,8 +97,8 @@ describe("a stale cookie clears itself", () => {
   });
 });
 
-// A cookie that cannot verify is handled silently, but an operator turning
-// logging on should be told why, especially the one cause they can fix.
+// A cookie that cannot verify is handled silently, but whoever is building the
+// app should be told why, especially the one cause they can fix.
 describe("logging a discarded cookie", () => {
   const auth = {
     providers: "github",
@@ -113,13 +113,15 @@ describe("logging a discarded cookie", () => {
     console.log = (...args: any[]) => lines.push(args.join(" "));
     process.env.GITHUB_CLIENT_ID = "id";
     process.env.GITHUB_CLIENT_SECRET = "secret";
+    env.NODE_ENV = "development";
   });
   afterEach(() => {
+    env.NODE_ENV = "test";
     console.log = realLog;
   });
 
-  const hit = async (cookie: string, log: any = "info") => {
-    const api = server({ secrets: "s", log, auth })
+  const hit = async (cookie: string) => {
+    const api = server({ secrets: "s", auth })
       .get("/", (ctx) => ctx.user ?? "anonymous")
       .test();
     return api.get("/", { headers: { cookie: `session=${cookie}` } });
@@ -142,8 +144,9 @@ describe("logging a discarded cookie", () => {
     expect(said).not.toContain("SECRETS");
   });
 
-  it("says nothing at all with logging off", async () => {
-    await hit("left-over-from-another-app", false);
+  it("says nothing outside of development", async () => {
+    env.NODE_ENV = "production";
+    await hit("left-over-from-another-app");
     expect(lines.join(" ")).toBe("");
   });
 

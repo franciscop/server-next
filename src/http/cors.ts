@@ -49,7 +49,8 @@ export function resolveCors(
   // Reflecting any origin with credentials lets every website make logged-in
   // requests and read the answers
   const origins = String(settings.origin).split(/\s*,\s*/);
-  if (settings.credentials && origins.includes("*")) {
+  const any = settings.origin === true || origins.includes("*");
+  if (settings.credentials && any) {
     throw new Error(
       "CORS `credentials: true` needs the exact origins allowed, like " +
         "`cors: { origin: 'https://app.example.com', credentials: true }`; " +
