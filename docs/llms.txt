@@ -143,7 +143,7 @@ https://server-js.com/documentation/context
 | `ctx.cookies` | `Record<string, string>` | https://server-js.com/documentation/context#ctxcookies |
 | `ctx.ip` | `string` | https://server-js.com/documentation/context#ctxip |
 | `ctx.user` | any | Set by `auth`, resolved before the body is read. https://server-js.com/documentation/context#ctxuser |
-| `ctx.auth` | `{ issuedAt, expiresAt, strategy, provider }` | https://server-js.com/documentation/context#ctxauth |
+| `ctx.auth` | `{ id, issuedAt, expiresAt, strategy, provider }` | https://server-js.com/documentation/context#ctxauth |
 | `ctx.signal` | `AbortSignal` | Aborts when the client disconnects. https://server-js.com/documentation/context#ctxsignal |
 | `ctx.options` | `Settings` | Resolved config for this request |
 | `ctx.platform` | `{ provider, runtime, production }` | https://server-js.com/documentation/context#ctxplatform |
@@ -195,7 +195,8 @@ Registered codes: `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `INVALID_URL`, `INVALID_PAR
 `BODY_INVALID_MULTIPART`, `UPLOAD_NOT_CONFIGURED`, `UPLOAD_TOO_LARGE`,
 `UPLOAD_TOO_MANY_FILES`, `UPLOAD_TOO_SMALL`, `UPLOAD_NOT_ALLOWED`,
 `UPLOAD_TYPE_NOT_ALLOWED`, `AUTH_INVALID_TOKEN`, `AUTH_INVALID_HEADER`,
-`AUTH_INVALID_STATE`, `AUTH_ISSUER_UNREACHABLE`, `AUTH_NO_CODE`.
+`AUTH_INVALID_STATE`, `AUTH_ISSUER_UNREACHABLE`,
+`AUTH_CROSS_SITE`, `AUTH_NO_CODE`.
 https://server-js.com/documentation/errors#reference
 
 ## Authentication

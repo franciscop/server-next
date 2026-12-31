@@ -26,6 +26,9 @@ export type AuthProfile = {
 // whenever a credential we can read authenticated the request, so absent for
 // the function and library shapes, where there is nothing of ours to parse.
 export type AuthMeta = {
+  // The id given to `login()` or returned by `onLogin`, for the strategies
+  // that carry it: `session` and `token`
+  id?: string;
   issuedAt: Date;
   expiresAt?: Date;
   // How this particular request authenticated, when several are accepted

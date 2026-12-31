@@ -31,7 +31,7 @@ describe("a login flow with your database", () => {
     expect((await api.get("/auth/login/github")).status).toBe(302);
     // No code and no state: it is mounted, and it refuses the request
     expect((await api.get("/auth/callback/github")).status).toBe(403);
-    expect((await api.post("/auth/logout")).status).toBe(302);
+    expect((await api.post("/auth/logout")).status).toBe(204);
   });
 
   it("redirects a browser, and hands a script the URL", async () => {

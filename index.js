@@ -132,6 +132,11 @@ ServerError.extend({
     message: "Cannot reach the OIDC issuer at {url}",
     hint: "The issuer's discovery document could not be fetched. Check the `issuer` URL (it must serve /.well-known/openid-configuration) and that this server has network access to it."
   },
+  AUTH_CROSS_SITE: {
+    status: 403,
+    message: "Cannot sign in from another site",
+    hint: "A page on another site sent this login, which could leave the visitor in someone else's account. Put the form on your own site, or use the `token` or `jwt` strategy for a frontend on another one."
+  },
   AUTH_NO_CODE: {
     status: 400,
     message: "Missing the OAuth 'code' in the callback URL",
@@ -336,18 +341,20 @@ async function read(ctx, strategy) {
   const token = inCookie(strategy) ? ctx.cookies[NAME] : bearer(ctx);
   if (!token) return;
   const payload = await verifyJwt(token, ctx.options.secrets);
-  if (!payload) {
+  const holds = isSigned(strategy) ? payload?.user : payload?.sub;
+  if (!payload || !holds) {
     if (!inCookie(strategy)) throw errors_default.AUTH_INVALID_TOKEN();
     clearOnSend(ctx, NAME);
     devLog(
       "auth",
-      looksLikeOurs(token) ? "discarded a session cookie signed with a key that is not in SECRETS. If you rotated it, keep the previous value: secrets: [current, previous]" : "discarded a session cookie that was not issued by this app"
+      payload ? `discarded a session cookie that the \`${strategy}\` strategy did not issue` : looksLikeOurs(token) ? "discarded a session cookie signed with a key that is not in SECRETS. If you rotated it, keep the previous value: secrets: [current, previous]" : "discarded a session cookie that was not issued by this app"
     );
     return;
   }
   return payload;
 }
 var meta = (payload, strategy) => ({
+  id: payload.sub,
   issuedAt: new Date(payload.iat * 1e3),
   expiresAt: payload.exp ? new Date(payload.exp * 1e3) : void 0,
   strategy,
@@ -426,6 +433,7 @@ async function credentialPayload(config2, strategy, ctx, profile) {
 
 // src/auth/login.ts
 var logins = /* @__PURE__ */ new WeakMap();
+var fromOtherSite = ({ method, headers: headers2 }) => method !== "get" && headers2["sec-fetch-site"] === "cross-site";
 async function applyLogin(res, ctx) {
   const login2 = logins.get(res);
   if (!login2) return res;
@@ -437,6 +445,7 @@ async function applyLogin(res, ctx) {
   }
   const { id, data, redirect: redirect2 } = login2;
   const { token, cookie } = await issue2(ctx, id);
+  if (cookie && fromOtherSite(ctx)) throw errors_default.AUTH_CROSS_SITE();
   if (!cookie && data && "token" in data) {
     throw new Error("`token` in the data of `login()` is reserved, rename it.");
   }
@@ -1902,6 +1911,7 @@ async function readState(ctx, received) {
 
 // src/auth/flow.ts
 var SPEC = { schema: { tags: "auth" } };
+var wantsPage = (ctx) => String(ctx.headers.accept || "").includes("text/html");
 var wantsJson = (ctx) => String(ctx.headers.accept || "").includes("application/json");
 var target = async (where, fallback, user, ctx) => typeof where === "function" ? where(user, ctx) : where ?? fallback;
 var errorRedirect = async (redirects, ctx, code) => {
@@ -2012,7 +2022,6 @@ function flowEntry(config2) {
       if (!payload) return;
       ctx.auth = meta(payload, strategy);
       if (payload.user) return payload.user;
-      if (!payload.sub) return;
       return getUser(payload.sub, ctx);
     },
     routes() {
@@ -2029,11 +2038,10 @@ function flowEntry(config2) {
         const payload = await read(ctx, strategy).catch(() => void 0);
         const id = payload?.sub ?? payload?.user?.id;
         if (onLogout && id != null) await onLogout(String(id), ctx);
-        const to = await target(redirects.logout, "/", null, ctx);
         if (!inCookie(strategy)) return status(204);
-        return cookies(NAME, { value: null, domain: config2.domain }).redirect(
-          to
-        );
+        const reply = cookies(NAME, { value: null, domain: config2.domain });
+        if (!wantsPage(ctx)) return reply.status(204);
+        return reply.redirect(await target(redirects.logout, "/", null, ctx));
       });
       return r2;
     }

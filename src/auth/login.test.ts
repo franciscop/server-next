@@ -58,6 +58,7 @@ describe("login() with a cookie", () => {
       const auth = await (await api.get("/auth", { headers })).json();
       expect(auth.strategy).toBe(strategy);
       expect(auth.provider).toBeUndefined();
+      expect(auth.id).toBe(strategy === "session" ? "1" : undefined);
     });
 
     it(`answers the data as it is with ${strategy}`, async () => {
@@ -143,6 +144,96 @@ describe("login() with a token", () => {
     const auth = { ...base, strategy: "token" };
     const message = await failure(() => status(204).login(1), { auth });
     expect(message).toMatch(/204 has no body/);
+  });
+});
+
+describe("a credential from another strategy", () => {
+  const cookieFrom = async (strategy: Strategy) =>
+    cookieOf(await app(strategy).test().post("/plain")).split(";")[0];
+  const pairs = [
+    ["session", "cookie"],
+    ["cookie", "session"],
+  ] as const;
+  for (const [before, after] of pairs) {
+    it(`signs out going from ${before} to ${after}`, async () => {
+      const headers = { cookie: await cookieFrom(before) };
+      const out: string[] = [];
+      const onLogout = (id: string) => void out.push(id);
+      const api = app(after, { onLogout }).test();
+      const res = await api.get("/me", { headers });
+      expect(res.status).toBe(401);
+      expect(cookieOf(res)).toMatch(/^session=;.*Max-Age=0/);
+      // It would be given an id of the wrong kind
+      await api.post("/auth/logout", undefined, { headers });
+      expect(out).toEqual([]);
+      // Signing in again replaces it
+      const again = await api.post("/plain", undefined, { headers });
+      expect(cookieOf(again)).toContain("session=ey");
+    });
+  }
+
+  it("signs out without a getUser to call", async () => {
+    process.env.GITHUB_CLIENT_ID = "id";
+    process.env.GITHUB_CLIENT_SECRET = "secret";
+    const headers = { cookie: await cookieFrom("session") };
+    const res = await server({ secrets: "s", auth: "cookie:github" })
+      .get("/me", (ctx) => ctx.user || 401)
+      .test()
+      .get("/me", { headers });
+    expect(res.status).toBe(401);
+  });
+
+  it("refuses a token", async () => {
+    const { token } = await (await app("jwt").test().post("/plain")).json();
+    const headers = { authorization: `Bearer ${token}` };
+    const res = await app("token").test().get("/me", { headers });
+    expect(res.status).toBe(401);
+    expect(await res.text()).toContain("Invalid Authorization token");
+  });
+
+  it("keeps the ones that hold the same", async () => {
+    const { token } = await (await app("token").test().post("/plain")).json();
+    const headers = { cookie: `session=${token}` };
+    expect((await app("session").test().get("/me", { headers })).status).toBe(
+      200,
+    );
+  });
+});
+
+describe("login() from another site", () => {
+  const from = (site?: string) => {
+    const headers: Record<string, string> = {};
+    if (site) headers["sec-fetch-site"] = site;
+    return { headers };
+  };
+
+  it("is refused with a cookie", async () => {
+    for (const strategy of ["session", "cookie"] as const) {
+      const api = app(strategy).test();
+      for (const path of ["/plain", "/data", "/go"]) {
+        const res = await api.post(path, undefined, from("cross-site"));
+        expect(res.status).toBe(403);
+        expect(cookieOf(res)).toBeUndefined();
+      }
+    }
+  });
+
+  it("is fine from the same site, or without the header", async () => {
+    for (const site of ["same-origin", "same-site", "none", undefined]) {
+      const res = await app().test().post("/plain", undefined, from(site));
+      expect(cookieOf(res)).toBeTruthy();
+    }
+  });
+
+  it("is fine from a link in an email", async () => {
+    const res = await app().test().get("/link", from("cross-site"));
+    expect(cookieOf(res)).toBeTruthy();
+  });
+
+  it("is fine with a token, which no form can store", async () => {
+    const api = app("token").test();
+    const res = await api.post("/plain", undefined, from("cross-site"));
+    expect(res.status).toBe(200);
   });
 });
 
@@ -246,6 +337,26 @@ describe("auth without providers", () => {
     });
     expect(out).toEqual(["1"]);
     expect(cookieOf(res)).toMatch(/^session=;/);
+  });
+
+  it("redirects a form after signing out, and nothing else", async () => {
+    const api = app("session", { redirect: { logout: "/bye" } }).test();
+    const out = (accept?: string) =>
+      api.post("/auth/logout", undefined, {
+        headers: accept ? { accept } : {},
+      });
+
+    const form = await out("text/html,application/xhtml+xml,*/*;q=0.8");
+    expect(form.status).toBe(302);
+    expect(form.headers.get("location")).toBe("/bye");
+    expect(cookieOf(form)).toMatch(/^session=;/);
+
+    for (const accept of ["*/*", "application/json", undefined]) {
+      const res = await out(accept);
+      expect(res.status).toBe(204);
+      expect(res.headers.get("location")).toBe(null);
+      expect(cookieOf(res)).toMatch(/^session=;/);
+    }
   });
 
   it("guards uploads with the user", async () => {

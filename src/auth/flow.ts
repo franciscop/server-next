@@ -32,6 +32,10 @@ const SPEC = { schema: { tags: "auth" } };
 // Closes a successful exchange: issues the credential and redirects
 type Finish = (ctx: Context, profile: AuthProfile) => Promise<any>;
 
+// A form navigates the page, while a script would follow it for nothing
+const wantsPage = (ctx: Context): boolean =>
+  String(ctx.headers.accept || "").includes("text/html");
+
 // The client-owned flow announces itself by asking for JSON
 const wantsJson = (ctx: Context): boolean =>
   String(ctx.headers.accept || "").includes("application/json");
@@ -211,9 +215,8 @@ export default function flowEntry(config: AuthConfig): AuthEntry {
       if (!payload) return;
       ctx.auth = meta(payload, strategy);
       if (payload.user) return payload.user;
-      if (!payload.sub) return;
       // A socket upgrade passes only the AuthContext subset here
-      return getUser!(payload.sub, ctx as Context);
+      return getUser!(payload.sub!, ctx as Context);
     },
 
     routes() {
@@ -232,11 +235,10 @@ export default function flowEntry(config: AuthConfig): AuthEntry {
         // signed user instead, so the id comes from inside it there
         const id = payload?.sub ?? payload?.user?.id;
         if (onLogout && id != null) await onLogout(String(id), ctx);
-        const to = await target(redirects.logout, "/", null, ctx);
         if (!inCookie(strategy)) return status(204);
-        return cookies(NAME, { value: null, domain: config.domain }).redirect(
-          to,
-        );
+        const reply = cookies(NAME, { value: null, domain: config.domain });
+        if (!wantsPage(ctx)) return reply.status(204);
+        return reply.redirect(await target(redirects.logout, "/", null, ctx));
       });
       return r;
     },

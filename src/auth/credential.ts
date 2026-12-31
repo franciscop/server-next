@@ -82,7 +82,10 @@ export async function read(
   const token = inCookie(strategy) ? ctx.cookies[NAME] : bearer(ctx);
   if (!token) return;
   const payload = await verifyJwt(token, ctx.options.secrets);
-  if (!payload) {
+  // One issued under another strategy holds the wrong thing: a copy of the user
+  // that nothing can revoke, or an id with no user in it
+  const holds = isSigned(strategy) ? payload?.user : payload?.sub;
+  if (!payload || !holds) {
     if (!inCookie(strategy)) throw ServerError.AUTH_INVALID_TOKEN();
     // Nothing can ever make this cookie verify again (a rotated secret, an
     // upgrade, another app on the same host), so clear it instead of failing
@@ -92,11 +95,13 @@ export async function read(
     // token or its claims: unverified, they are attacker-controlled.
     devLog(
       "auth",
-      looksLikeOurs(token)
-        ? "discarded a session cookie signed with a key that is not in " +
+      payload
+        ? `discarded a session cookie that the \`${strategy}\` strategy did not issue`
+        : looksLikeOurs(token)
+          ? "discarded a session cookie signed with a key that is not in " +
             "SECRETS. If you rotated it, keep the previous value: " +
             "secrets: [current, previous]"
-        : "discarded a session cookie that was not issued by this app",
+          : "discarded a session cookie that was not issued by this app",
     );
     return;
   }
@@ -105,6 +110,7 @@ export async function read(
 
 // The credential's own claims, as `ctx.auth`
 export const meta = (payload: Payload, strategy?: Strategy): AuthMeta => ({
+  id: payload.sub,
   issuedAt: new Date(payload.iat * 1000),
   expiresAt: payload.exp ? new Date(payload.exp * 1000) : undefined,
   strategy,

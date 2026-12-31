@@ -63,7 +63,7 @@ The session id is what `getUser` receives, so listing someone's logins is an ord
 
 That the delete is scoped by user is doing real work. Without it, anyone signed in could pass someone else's session id and sign them out. Matching on both means an id that is not theirs affects nothing, and they cannot tell whether it existed.
 
-To mark which row is the current device, compare against [`ctx.auth.issuedAt`](/documentation/context#ctxauth), which is when this particular credential was minted.
+To mark which row is the current device, compare its id with [`ctx.auth.id`](/documentation/context#ctxauth), which is the one `onLogin` returned for this login.
 
 ## 4. Sign out everywhere
 

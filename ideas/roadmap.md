@@ -13,7 +13,6 @@ Each of these lets a visitor get in, read, or break something they should not.
 - [ ] **Node WebSocket leaks (S).** Clients that disconnect cleanly stay in `ctx.sockets`, and empty fragments use unlimited memory.
 - [ ] **Uploads skip the body limit (S).** The headers and field names of a multipart body are not counted.
 - [ ] **Uploads to unknown URLs (S).** The files are stored, and then the answer is a `404`. Remove them, or do not read the body.
-- [ ] **Logins sent from other sites (S).** With cookies, another page can submit a form to a route with `login()` and leave a visitor in the attacker's account. Refuse it by the `Sec-Fetch-Site` header, except for a `GET`, since a link in an email comes from another site.
 - [ ] **Slow clients on Node (M).** Streams and WebSocket messages pile up in memory instead of waiting.
 - [ ] **Hidden files (S).** `public` serves `.git/config` and `.env`. Refuse names starting with a dot, except `.well-known`.
 
@@ -27,7 +26,6 @@ Each of these lets a visitor get in, read, or break something they should not.
 - [ ] **Options that do nothing (S).** `cache` on a socket, and a `body` schema on a `.get()`. Refuse them at startup, and warn when the `public` folder does not exist.
 - [ ] **`fileType: '.png'` (S).** Accept a single one, not only a list.
 - [ ] **`public: true` (S).** The error speaks of an invalid bucket. Name the option.
-- [ ] **Logout from `fetch()` (S).** With cookies it always redirects, so it downloads the home page. Answer a `204` unless it comes from a form.
 - [ ] **Unknown param types (S).** `/:id(foo)` is ignored. Refuse it at startup.
 - [ ] **Routes that can never run (M).** `/users/:id` above `/users/me` hides it silently. The first match still wins, but refuse to start and say which route to move up, also across routers.
 - [ ] **Unknown socket events (S).** `.socket('connected')` starts and never runs. Refuse to start, and list `open`, `message` and `close`.

@@ -1,5 +1,6 @@
 import createCookies from "../http/createCookies";
 import setIfAbsent from "../http/setIfAbsent";
+import ServerError from "../errors";
 import type { Context } from "../types";
 import { NAME } from "./credential";
 
@@ -9,6 +10,11 @@ export type Login = { id: string; data?: object; redirect?: boolean };
 // A reply is made without the context, and signing a credential needs it, so
 // parseResponse() finishes the job (same pattern as the event streams)
 export const logins = new WeakMap<Response, Login>();
+
+// Another site can submit a form here with the attacker's account, leaving the
+// visitor in it. A link in an email also comes from another site, but as a GET.
+const fromOtherSite = ({ method, headers }: Context): boolean =>
+  method !== "get" && headers["sec-fetch-site"] === "cross-site";
 
 export async function applyLogin(
   res: Response,
@@ -26,6 +32,7 @@ export async function applyLogin(
   }
   const { id, data, redirect } = login;
   const { token, cookie } = await issue(ctx, id);
+  if (cookie && fromOtherSite(ctx)) throw ServerError.AUTH_CROSS_SITE();
   if (!cookie && data && "token" in data) {
     throw new Error("`token` in the data of `login()` is reserved, rename it.");
   }

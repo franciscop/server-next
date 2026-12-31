@@ -229,6 +229,14 @@ ServerError.extend({
       "`issuer` URL (it must serve /.well-known/openid-configuration) and " +
       "that this server has network access to it.",
   },
+  AUTH_CROSS_SITE: {
+    status: 403,
+    message: "Cannot sign in from another site",
+    hint:
+      "A page on another site sent this login, which could leave the visitor in " +
+      "someone else's account. Put the form on your own site, or use the " +
+      "`token` or `jwt` strategy for a frontend on another one.",
+  },
   AUTH_NO_CODE: {
     status: 400,
     message: "Missing the OAuth 'code' in the callback URL",

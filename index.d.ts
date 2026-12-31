@@ -189,6 +189,7 @@ export type AuthProfile = {
   raw: Record<string, any>;
 };
 export type AuthMeta = {
+  id?: string;
   issuedAt: Date;
   expiresAt?: Date;
   strategy?: Strategy;
