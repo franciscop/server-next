@@ -213,7 +213,9 @@ https://server-js.com/documentation/concepts#authorization
 
 String form is `'<strategy>:<name>'` (`'cookie:github'`, `'jwt:clerk'`).
 Object form takes `{ providers, strategy, expires, onLogin, getUser,
-toPublicUser, onLogout, redirect }`. For email and password, leave out
+toPublicUser, onLogout, redirect }`. `onLogin` receives `profile.email`, which
+some providers never give (`twitter`, `reddit`, `tiktok`...): use
+`profile.provider` and `profile.id` with those. For email and password, leave out
 `providers` and end your own route with `return login(user.id, { name })`.
 https://server-js.com/documentation/authentication#your-own-login
 A plain function `(ctx) => user` works,

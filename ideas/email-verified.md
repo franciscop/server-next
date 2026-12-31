@@ -13,8 +13,6 @@ enabled provider hands back an unverified email, someone can register
 
 ## Open questions
 
-- `email` is typed `string` but is already missing for some providers; this is
-  a natural moment to make it `string | undefined`.
 - Whether per-provider trust belongs in config (for example "trust this
   in-house OIDC issuer's emails") or stays with antarctic's per-provider
   mapping.

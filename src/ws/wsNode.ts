@@ -167,7 +167,8 @@ export class NodeWebSocket {
     if (opcode === PONG) return;
 
     if (opcode === CONTINUATION) {
-      this.fragments.push(payload);
+      // An empty one adds nothing to the size, so any number would fit the cap
+      if (payload.length) this.fragments.push(payload);
       this.fragmentSize += payload.length;
     } else {
       this.fragments = [payload];
@@ -199,6 +200,9 @@ export class NodeWebSocket {
 // `app.websocket` handlers (open/message/close) used by `.socket()` routes.
 export async function attachWebsocket(server: any, app: Server): Promise<void> {
   server.on("upgrade", async (req: any, socket: any, head: Buffer) => {
+    // Without a listener, a client that disconnects now would stop the process
+    socket.on("error", () => socket.destroy());
+
     const key = req.headers["sec-websocket-key"];
     const upgrade = String(req.headers.upgrade || "").toLowerCase();
 
@@ -231,6 +235,11 @@ export async function attachWebsocket(server: any, app: Server): Promise<void> {
       "SHA-1",
       new TextEncoder().encode(key + GUID),
     );
+    // It may have left while we were waiting
+    if (socket.destroyed || socket.readableEnded) {
+      socket.destroy();
+      return;
+    }
     const accept = Buffer.from(hash).toString("base64");
     socket.write(
       "HTTP/1.1 101 Switching Protocols\r\n" +
@@ -250,6 +259,7 @@ export async function attachWebsocket(server: any, app: Server): Promise<void> {
     app.websocket.open(ws); // pushes to app.sockets + runs `open` handlers
     if (head?.length) ws.receive(head);
     socket.on("data", (chunk: Buffer) => ws.receive(chunk));
+    socket.on("end", () => ws.shutdown());
     socket.on("close", () => ws.shutdown());
     socket.on("error", () => ws.shutdown());
   });

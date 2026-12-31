@@ -6,12 +6,7 @@ Steps 1 to 4 are needed for 1.0, in order. Sizes: S, M, L.
 
 Each of these lets a visitor get in, read, or break something they should not.
 
-- [ ] **Accounts can be merged (S).** Providers that give no email return `""`, so `upsert({ email })` puts all their users in one account. Return `undefined`, and use the provider and its id in the docs.
-- [ ] **Unverified emails (S).** Entra uses `preferred_username` as the email. Fix in antarctic, and check `emailVerified` in the docs. See [emailVerified](./email-verified.md).
-- [ ] **Node crash (S).** A WebSocket client that disconnects abruptly during the handshake stops the process.
-- [ ] **Node WebSocket leaks (S).** Clients that disconnect cleanly stay in `ctx.sockets`, and empty fragments use unlimited memory.
-- [ ] **Uploads skip the body limit (S).** The headers and field names of a multipart body are not counted.
-- [ ] **Uploads to unknown URLs (S).** The files are stored, and then the answer is a `404`. Remove them, or do not read the body.
+- [ ] **Unverified emails (S).** Entra uses `preferred_username` as the email. Fix in antarctic. See [emailVerified](./email-verified.md).
 - [ ] **Slow clients on Node (M).** Streams and WebSocket messages pile up in memory instead of waiting.
 
 ## 2. Options that do what they say

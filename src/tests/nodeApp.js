@@ -1,6 +1,7 @@
 // Runs on real Node, started by node.test.ts with the path of a fresh bundle.
 // It prints what each request got back, as JSON.
 import http from "node:http";
+import net from "node:net";
 import zlib from "node:zlib";
 
 const { default: server } = await import(process.argv[2]);
@@ -32,10 +33,15 @@ await new Promise((done) => probe.close(done));
 const echo = async (request) =>
   Response.json({ method: request.method, body: await request.text() });
 
-server({
-  port,
-  auth: { handler: echo, api: { getSession: async () => null } },
-})
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// Slow for some, to disconnect while it is still working
+const getSession = async ({ headers }) => {
+  if (headers.get("cookie") === "slow=1") await wait(100);
+  return null;
+};
+
+const app = server({ port, auth: { handler: echo, api: { getSession } } })
   .get("/redirect", () => Response.redirect("https://example.com/"))
   .get("/proxy/:type", (ctx) =>
     fetch(`http://localhost:${upstreamPort}/${ctx.url.params.type}`),
@@ -44,7 +50,7 @@ server({
 
 const url = `http://localhost:${port}`;
 while (!(await fetch(url).catch(() => null))) {
-  await new Promise((done) => setTimeout(done, 10));
+  await wait(10);
 }
 
 const out = {};
@@ -67,10 +73,34 @@ out.patch = await auth("PATCH", "data");
 const socket = new WebSocket(url.replace("http", "ws"));
 await new Promise((done) => (socket.onopen = done));
 socket.send("not json");
-await new Promise((done) => setTimeout(done, 100));
+await wait(100);
 out.afterBadMessage = (
   await fetch(`${url}/redirect`, { redirect: "manual" })
 ).status;
+
+socket.close();
+await wait(50);
+
+// Connects by hand, to leave in ways that a WebSocket client does not
+const leave = async (how, after) => {
+  const client = net.connect(port, "localhost").on("error", () => {});
+  client.write(
+    "GET / HTTP/1.1\r\nHost: localhost\r\nCookie: slow=1\r\n" +
+      "Connection: Upgrade\r\nUpgrade: websocket\r\n" +
+      "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+  );
+  client.resume();
+  await wait(after);
+  const during = app.sockets.length;
+  client[how]();
+  await wait(200);
+  const { status } = await fetch(`${url}/redirect`, { redirect: "manual" });
+  return { during, after: app.sockets.length, status };
+};
+out.resetEarly = await leave("resetAndDestroy", 40);
+out.endEarly = await leave("end", 40);
+out.resetLate = await leave("resetAndDestroy", 200);
+out.endLate = await leave("end", 200);
 
 console.log(JSON.stringify(out));
 process.exit();

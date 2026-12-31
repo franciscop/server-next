@@ -10,7 +10,8 @@ export type Strategy = "session" | "cookie" | "token" | "jwt";
 export type AuthProfile = {
   provider: string;
   id: string;
-  email: string;
+  // Some providers never give one
+  email?: string;
   // Only true when the provider vouches for the address; unknown is false
   emailVerified: boolean;
   name?: string;

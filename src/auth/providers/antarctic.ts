@@ -51,7 +51,7 @@ export default function antarcticProvider(name: string, Client: any): Provider {
       return {
         provider: name,
         id: String(user.id),
-        email: user.email ?? "",
+        email: user.email ?? undefined,
         emailVerified: user.emailVerified === true,
         name: user.name ?? undefined,
         username: user.username ?? undefined,

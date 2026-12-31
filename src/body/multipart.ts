@@ -52,14 +52,15 @@ export default async function parseMultipart(
   let state: "boundary" | "headers" | "body" = "boundary";
   let part: Part | null = null;
 
-  // Only text fields are buffered into memory (files stream to the bucket), so
-  // only their cumulative size counts against the body limit.
-  let textBytes = 0;
+  // What is kept in memory counts against the body limit: the text fields and
+  // the headers of every part, with its name. Files stream to the bucket.
+  let kept = 0;
+  const keep = (bytes: number): void => {
+    kept += bytes;
+    if (kept > max) throw tooLarge(max);
+  };
   const feed = (p: Part, data: Buffer): Promise<void> => {
-    if (p.kind === "text") {
-      textBytes += data.length;
-      if (textBytes > max) throw tooLarge(max);
-    }
+    if (p.kind === "text") keep(data.length);
     return feedPart(p, data);
   };
 
@@ -89,7 +90,12 @@ export default async function parseMultipart(
         advanced = true;
       } else if (state === "headers") {
         const i = buf.indexOf(BREAK);
-        if (i === -1) break;
+        if (i === -1) {
+          // Still arriving, so they are counted once they are whole
+          if (kept + buf.length > max) throw tooLarge(max);
+          break;
+        }
+        keep(i);
         part = startPart(
           buf.subarray(0, i).toString("utf-8"),
           bucket,

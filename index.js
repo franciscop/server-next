@@ -1731,7 +1731,7 @@ function antarcticProvider(name, Client) {
       return {
         provider: name,
         id: String(user.id),
-        email: user.email ?? "",
+        email: user.email ?? void 0,
         emailVerified: user.emailVerified === true,
         name: user.name ?? void 0,
         username: user.username ?? void 0,
@@ -3226,12 +3226,13 @@ async function parseMultipart(stream, boundary, bucket2, limits, max = INF, sign
   let buf = Buffer.from("\r\n");
   let state = "boundary";
   let part = null;
-  let textBytes = 0;
+  let kept = 0;
+  const keep = (bytes) => {
+    kept += bytes;
+    if (kept > max) throw tooLarge(max);
+  };
   const feed = (p, data) => {
-    if (p.kind === "text") {
-      textBytes += data.length;
-      if (textBytes > max) throw tooLarge(max);
-    }
+    if (p.kind === "text") keep(data.length);
     return feedPart(p, data);
   };
   for await (const chunk of asIterable(stream)) {
@@ -3255,7 +3256,11 @@ async function parseMultipart(stream, boundary, bucket2, limits, max = INF, sign
         advanced = true;
       } else if (state === "headers") {
         const i = buf.indexOf(BREAK);
-        if (i === -1) break;
+        if (i === -1) {
+          if (kept + buf.length > max) throw tooLarge(max);
+          break;
+        }
+        keep(i);
         part = startPart(
           buf.subarray(0, i).toString("utf-8"),
           bucket2,
@@ -4030,7 +4035,7 @@ var NodeWebSocket = class {
     }
     if (opcode === PONG) return;
     if (opcode === CONTINUATION) {
-      this.fragments.push(payload);
+      if (payload.length) this.fragments.push(payload);
       this.fragmentSize += payload.length;
     } else {
       this.fragments = [payload];
@@ -4053,6 +4058,7 @@ var NodeWebSocket = class {
 };
 async function attachWebsocket(server2, app) {
   server2.on("upgrade", async (req, socket, head) => {
+    socket.on("error", () => socket.destroy());
     const key = req.headers["sec-websocket-key"];
     const upgrade = String(req.headers.upgrade || "").toLowerCase();
     if (upgrade !== "websocket" || !key || !app.handlers.socket.length) {
@@ -4074,6 +4080,10 @@ async function attachWebsocket(server2, app) {
       "SHA-1",
       new TextEncoder().encode(key + GUID)
     );
+    if (socket.destroyed || socket.readableEnded) {
+      socket.destroy();
+      return;
+    }
     const accept = Buffer.from(hash).toString("base64");
     socket.write(
       `HTTP/1.1 101 Switching Protocols\r
@@ -4093,6 +4103,7 @@ Sec-WebSocket-Accept: ${accept}\r
     app.websocket.open(ws);
     if (head?.length) ws.receive(head);
     socket.on("data", (chunk) => ws.receive(chunk));
+    socket.on("end", () => ws.shutdown());
     socket.on("close", () => ws.shutdown());
     socket.on("error", () => ws.shutdown());
   });

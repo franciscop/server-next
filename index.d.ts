@@ -180,7 +180,7 @@ export type Strategy = "session" | "cookie" | "token" | "jwt";
 export type AuthProfile = {
   provider: string;
   id: string;
-  email: string;
+  email?: string;
   emailVerified: boolean;
   name?: string;
   username?: string;

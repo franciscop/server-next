@@ -170,6 +170,18 @@ describe("wsNode frame codec", () => {
     expect(close.payload.readUInt16BE(0)).toBe(1009);
   });
 
+  it("does not keep empty fragments", () => {
+    const { ws, messages } = make();
+    ws.receive(clientFrame("a", 0x1, false));
+    for (let i = 0; i < 1000; i++) ws.receive(clientFrame("", 0x0, false));
+    expect((ws as any).fragments.length).toBe(1);
+    ws.receive(clientFrame("b", 0x0, false));
+    ws.receive(clientFrame("", 0x0, true));
+    ws.receive(clientFrame("", 0x1, false));
+    ws.receive(clientFrame("", 0x0, true));
+    expect(messages).toEqual(["ab", ""]);
+  });
+
   it("closes on a close frame", () => {
     const t = make();
     t.ws.receive(clientFrame("", 0x8));

@@ -50,6 +50,18 @@ describe.skipIf(!Bun.which("node"))("on real Node", () => {
     expect(out.patch).toEqual({ method: "PATCH", body: "data" });
   });
 
+  it("survives a socket that leaves while connecting", () => {
+    const gone = { during: 0, after: 0, status: 302 };
+    expect(out.resetEarly).toEqual(gone);
+    expect(out.endEarly).toEqual(gone);
+  });
+
+  it("forgets a socket however it leaves", () => {
+    const gone = { during: 1, after: 0, status: 302 };
+    expect(out.resetLate).toEqual(gone);
+    expect(out.endLate).toEqual(gone);
+  });
+
   it("survives a socket handler that throws", () => {
     expect(out.afterBadMessage).toBe(302);
   });

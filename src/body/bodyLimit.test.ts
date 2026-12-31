@@ -113,6 +113,45 @@ describe("security.maxBodySize (request size limit)", () => {
     expect(res.status).toBe(413);
   });
 
+  describe("the names and headers of a form", () => {
+    const headers = { "content-type": "multipart/form-data; boundary=B" };
+    const part = (name: string, value = "") =>
+      `--B\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+    const send = (body: any) =>
+      server({ security: { maxBodySize: "1kb" } })
+        .post("/", (ctx) => ctx.body)
+        .test()
+        .post("/", body, { headers });
+
+    it("allows a normal one", async () => {
+      const res = await send(`${part("a", "1")}${part("b", "2")}--B--`);
+      expect(await res.json()).toEqual({ a: "1", b: "2" });
+    });
+
+    it("refuses a huge name", async () => {
+      expect((await send(`${part("x".repeat(2000))}--B--`)).status).toBe(413);
+    });
+
+    it("refuses too many empty fields", async () => {
+      const parts = Array.from({ length: 50 }, (_, i) => part(`f${i}`));
+      expect((await send(`${parts.join("")}--B--`)).status).toBe(413);
+    });
+
+    it("stops reading headers that never end", async () => {
+      let sent = 0;
+      const body = new ReadableStream({
+        pull(controller) {
+          if (sent++ > 1000) return controller.close();
+          controller.enqueue(
+            Buffer.from(sent === 1 ? "--B\r\n" : "x".repeat(100)),
+          );
+        },
+      });
+      expect((await send(body)).status).toBe(413);
+      expect(sent).toBeLessThan(50);
+    });
+  });
+
   it("the parser option selects the mode", async () => {
     const api = server({ parser: "raw" })
       .post("/", (ctx) => (Buffer.isBuffer(ctx.body) ? "raw" : "other"))
