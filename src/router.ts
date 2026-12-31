@@ -97,6 +97,9 @@ export class Router<C extends ContextTypes = {}> {
     const path: string = typeof args[0] === "string" ? args.shift() : "*";
     const options: Options = isPlain(args[0]) ? args.shift() : {};
     checkRoute(`.${method}("${path}")`, options, args);
+    if (method === "socket" && options.rateLimit) {
+      throw new Error("Sockets are not requests, so they take no `rateLimit`.");
+    }
     checkParserConflict(options, this.settings?.parser);
     resolveCache(options.cache);
     // Resolved here (once, at boot) so ctx.options.uploads is always the

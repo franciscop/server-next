@@ -9,10 +9,14 @@ import type { Context } from "../types";
 // here too.
 const DEFAULT_CACHE = "public, max-age=3600";
 
+// Requests already looked up, since a `rateLimit` needs to know it earlier
+const done = new WeakSet<Context>();
+
 // Runs before the route handlers: an existing public file wins over a
 // same-named route by design, and the route is the fallback.
 export default async function assets(ctx: Context) {
-  if (!ctx.options.public) return;
+  if (!ctx.options.public || done.has(ctx)) return;
+  done.add(ctx);
   if (ctx.method !== "get" && ctx.method !== "head") return;
   // The homepage _cannot_ be a file by definition. We could consider sending
   // `index.html`, but that's easy with `.get('/', () => file('index.html'))

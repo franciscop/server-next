@@ -67,6 +67,11 @@ ServerError.extend({
     message: "Server Error",
     hint: "The handler returned something its own `response` schema rejects, so this is a bug in the route rather than in the request."
   },
+  RATE_LIMITED: {
+    status: 429,
+    message: "Too many requests, try again in {seconds}s",
+    hint: "This visitor went over the `rateLimit` of the server or of this route. If everyone is refused at once, `ctx.ip` is probably your proxy's address: see `security.trustProxy`."
+  },
   BODY_TOO_LARGE: {
     status: 413,
     message: "Request body exceeds the {limit} limit",
@@ -792,9 +797,9 @@ function iteratorToReadable(iterable) {
   return new ReadableStream({
     async pull(controller) {
       try {
-        const { value, done: done2 } = await iterator.next();
+        const { value, done: done3 } = await iterator.next();
         if (cancelled) return;
-        if (done2) {
+        if (done3) {
           controller.close();
           return;
         }
@@ -1180,7 +1185,68 @@ var file = (...args) => r().file(...args);
 var redirect = (...args) => r().redirect(...args);
 var sse = (...args) => r().sse(...args);
 
+// src/http/rateLimit.ts
+function parseRateLimit(value) {
+  if (typeof value !== "string") return null;
+  const [, max, amount = "1", unit] = /^\s*(\d+)\s*\/\s*(\d+(?:\.\d+)?)?\s*([a-z]+)\s*$/i.exec(value) || [];
+  const seconds2 = parse(`${amount}${unit}`);
+  return Number(max) && seconds2 ? { max: Number(max), seconds: seconds2 } : null;
+}
+function group(ip) {
+  if (!ip.includes(":")) return ip;
+  const [start, end] = ip.split("::");
+  const parts = start ? start.split(":") : [];
+  if (end !== void 0) {
+    const last = end ? end.split(":") : [];
+    while (parts.length + last.length < 8) parts.push("0");
+    parts.push(...last);
+  }
+  return parts.slice(0, 4).map((part) => part.replace(/^0+(?=.)/, "")).join(":");
+}
+var warned = false;
+function visitor(ctx) {
+  const id = ctx.user?.id ?? ctx.auth?.id ?? ctx.user?.sub;
+  if (id !== void 0 && id !== null) return `user:${id}`;
+  if (!ctx.ip && !warned) {
+    warned = true;
+    console.warn(
+      "[server:rateLimit] This platform does not give the visitor's IP, so all the logged out visitors share one limit."
+    );
+  }
+  return `ip:${group(ctx.ip)}`;
+}
+var windows = /* @__PURE__ */ new WeakMap();
+var retryAfter = /* @__PURE__ */ new WeakMap();
+function checkRateLimit(ctx, route) {
+  const limit = parseRateLimit(ctx.options.rateLimit);
+  if (!limit) return;
+  const owner = route.options.rateLimit === void 0 ? ctx.app : route;
+  const now = Date.now();
+  let window = windows.get(owner);
+  if (!window || now >= window.ends) {
+    window = { ends: now + limit.seconds * 1e3, counts: /* @__PURE__ */ new Map() };
+    windows.set(owner, window);
+  }
+  const key = visitor(ctx);
+  const count = window.counts.get(key) ?? 0;
+  if (count >= limit.max) {
+    const seconds2 = Math.ceil((window.ends - now) / 1e3);
+    retryAfter.set(ctx, seconds2);
+    throw errors_default.RATE_LIMITED({ seconds: String(seconds2) });
+  }
+  window.counts.set(key, count + 1);
+}
+function applyRetryAfter(res, ctx) {
+  const seconds2 = retryAfter.get(ctx);
+  if (!seconds2 || res.status !== 429) return;
+  setIfAbsent(res.headers, "retry-after", String(seconds2));
+}
+
 // src/boot/checks.ts
+var isRateLimit = [
+  'a limit like "100/minute"',
+  (v) => parseRateLimit(v) !== null
+];
 var checkOptions = shape("server()", {
   auth: [],
   cache: [isString, isNumber, isFalse],
@@ -1195,6 +1261,7 @@ var checkOptions = shape("server()", {
     ["a numeric string", (v) => typeof v === "string" && /^\d*$/.test(v)]
   ],
   public: [],
+  rateLimit: [isRateLimit, isFalse],
   secrets: [isString, isArray],
   security: [],
   uploads: []
@@ -1209,6 +1276,7 @@ var checkRouteOptions = shape("a route", {
   params: [isSchema],
   parser: [is("auto"), is("raw"), is("stream")],
   query: [isSchema],
+  rateLimit: [isRateLimit, isFalse],
   response: [isSchema],
   schema: [isObject, isFalse],
   uploads: []
@@ -1449,6 +1517,9 @@ var Router = class _Router {
     const path = typeof args[0] === "string" ? args.shift() : "*";
     const options = isPlain(args[0]) ? args.shift() : {};
     checkRoute(`.${method}("${path}")`, options, args);
+    if (method === "socket" && options.rateLimit) {
+      throw new Error("Sockets are not requests, so they take no `rateLimit`.");
+    }
     checkParserConflict(options, this.settings?.parser);
     resolveCache(options.cache);
     if (options.uploads !== void 0) {
@@ -2518,6 +2589,7 @@ function config(options, platform) {
     security: resolveSecurity(options.security),
     // Kept raw, resolved per request in applyCache, so a route can override it
     cache: options.cache,
+    rateLimit: options.rateLimit,
     public: publicDir ? bucket(publicDir) : void 0,
     uploads: resolveUploads(options.uploads),
     cors: resolveCors(options.cors || env.CORS),
@@ -2626,8 +2698,10 @@ function auth(app) {
 
 // src/middle/assets.ts
 var DEFAULT_CACHE = "public, max-age=3600";
+var done2 = /* @__PURE__ */ new WeakSet();
 async function assets(ctx) {
-  if (!ctx.options.public) return;
+  if (!ctx.options.public || done2.has(ctx)) return;
+  done2.add(ctx);
   if (ctx.method !== "get" && ctx.method !== "head") return;
   if (ctx.url.pathname === "/") return;
   try {
@@ -3524,6 +3598,7 @@ async function finalize(out, ctx) {
   out = writable(out);
   applyCors(out, ctx);
   applySecurity(out, ctx);
+  applyRetryAfter(out, ctx);
   out = await applyCache(out, ctx);
   const stale = toClear(ctx);
   const replaced = out.headers.getSetCookie().some((one) => one.startsWith(`${stale}=`));
@@ -3619,7 +3694,7 @@ async function checkUploads2(ctx) {
   }
   if (!allowed) throw errors_default.UPLOAD_NOT_ALLOWED();
 }
-var ROUTE_SETTINGS = ["parser", "cache", "uploads"];
+var ROUTE_SETTINGS = ["parser", "cache", "uploads", "rateLimit"];
 function settingsFor(app, route) {
   const local = ROUTE_SETTINGS.filter(
     (key) => route.options[key] !== void 0
@@ -3629,6 +3704,7 @@ function settingsFor(app, route) {
   for (const key of local) Object.assign(merged, { [key]: route.options[key] });
   return merged;
 }
+var isPreflight = (ctx) => ctx.method === "options" && Boolean(ctx.headers["access-control-request-method"]);
 async function getResponse(app, ctx) {
   try {
     if (!isValidMethod(ctx.method)) {
@@ -3645,6 +3721,11 @@ async function getResponse(app, ctx) {
       ctx.options = settingsFor(app, route);
       checkTraversal(params, ctx);
       await resolveUser(app, ctx);
+      if (ctx.options.rateLimit && !isPreflight(ctx)) {
+        const asset = await parseResponse(await assets(ctx), ctx);
+        if (asset) return asset;
+        checkRateLimit(ctx, route);
+      }
       await checkUploads2(ctx);
       break;
     }
@@ -3708,8 +3789,8 @@ async function writeResponse(out, response) {
       response.on("close", () => reader.cancel().catch(() => {
       }));
       while (true) {
-        const { value, done: done2 } = await reader.read();
-        if (done2) break;
+        const { value, done: done3 } = await reader.read();
+        if (done3) break;
         response.write(value);
       }
     } else {

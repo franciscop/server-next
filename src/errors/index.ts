@@ -134,6 +134,14 @@ ServerError.extend({
       "The handler returned something its own `response` schema rejects, so " +
       "this is a bug in the route rather than in the request.",
   },
+  RATE_LIMITED: {
+    status: 429,
+    message: "Too many requests, try again in {seconds}s",
+    hint:
+      "This visitor went over the `rateLimit` of the server or of this route. " +
+      "If everyone is refused at once, `ctx.ip` is probably your proxy's " +
+      "address: see `security.trustProxy`.",
+  },
   BODY_TOO_LARGE: {
     status: 413,
     message: "Request body exceeds the {limit} limit",

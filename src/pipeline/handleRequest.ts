@@ -6,7 +6,9 @@ import createContext, { type ContextParts } from "../context/createContext";
 import isValidMethod from "../context/isValidMethod";
 import ServerError from "../errors";
 import { defaultOnError } from "../errors/render";
+import { checkRateLimit } from "../http/rateLimit";
 import { checkTraversal } from "../http/security";
+import assets from "../middle/assets";
 import define from "../util/define";
 import parseResponse, { finalize } from "./parseResponse";
 import pathPattern from "./pathPattern";
@@ -72,7 +74,7 @@ async function checkUploads(ctx: Context): Promise<void> {
 // The settings a route may set for itself, over the global ones (local wins).
 // The route's schemas stay on route.options, so ctx.options carries what its
 // Settings type says and nothing else.
-const ROUTE_SETTINGS = ["parser", "cache", "uploads"] as const;
+const ROUTE_SETTINGS = ["parser", "cache", "uploads", "rateLimit"] as const;
 
 function settingsFor(app: Server, route: Route): Settings {
   const local = ROUTE_SETTINGS.filter(
@@ -83,6 +85,10 @@ function settingsFor(app: Server, route: Route): Settings {
   for (const key of local) Object.assign(merged, { [key]: route.options[key] });
   return merged;
 }
+
+const isPreflight = (ctx: Context): boolean =>
+  ctx.method === "options" &&
+  Boolean(ctx.headers["access-control-request-method"]);
 
 async function getResponse(app: Server, ctx: Context): Promise<Response> {
   try {
@@ -115,6 +121,13 @@ async function getResponse(app: Server, ctx: Context): Promise<Response> {
       // Who is asking, before what they sent: a route that stores uploads can
       // then be refused without a byte reaching the bucket.
       await resolveUser(app, ctx);
+      // Before the body, so a refused request costs nothing. Public files and
+      // CORS preflights are not counted.
+      if (ctx.options.rateLimit && !isPreflight(ctx)) {
+        const asset = await parseResponse(await assets(ctx), ctx);
+        if (asset) return asset;
+        checkRateLimit(ctx, route);
+      }
       // The one place a request can be refused before its files exist, since
       // `.use()` middleware only run once the body has been read.
       await checkUploads(ctx);

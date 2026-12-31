@@ -44,7 +44,6 @@ Each of these lets a visitor get in, read, or break something they should not.
 - [ ] **`ctx.user` types (M).** Wrong for `jwt:clerk`, for `toPublicUser`, and for the fields that are not kept. See [user metadata](./user-metadata.md).
 - [ ] **Socket types (M).** `ctx.url` and `ctx.headers` have types but do not exist, and any event name is accepted.
 - [ ] **Other types (M).** Handlers can return anything, the published types need a global `JSX`, `ServerError` is not usable as a type, and `ctx.time` is optional.
-- [ ] **Rate limiting (M).** Add `rateLimit: '100/minute'`, for the server and per route, and an optional `store`. See [rate limiting](./rate-limit.md). First in this step: nothing limits the attempts of a password login.
 - [ ] **Smaller public surface (M).** Hide internal types and `Server` fields, and `globalThis.env`.
 
 ## 4. Release
@@ -61,6 +60,7 @@ Each of these lets a visitor get in, read, or break something they should not.
 These add to the API or fix details, so they can wait.
 
 - [Hook arrays and plugins](./plugins.md), and [route guards](./route-guards.md).
+- [A shared store for `rateLimit`](./rate-limit.md), for several servers.
 - [Paths for WebSockets](./socket-paths.md), to have rooms.
 - An option to check the `Origin` of WebSockets.
 - Invalid OpenAPI output for sockets, dates and optional params.

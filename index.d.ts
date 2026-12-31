@@ -433,6 +433,7 @@ export type RouteOptions = {
   params?: StandardSchemaV1<any, any>;
   response?: StandardSchemaV1<any, any>;
   cache?: CacheOption;
+  rateLimit?: string | false;
   uploads?: string | Bucket | UploadOptions | false;
 };
 export type Route = {
@@ -478,6 +479,7 @@ export type Options<A = AuthOption> = {
   security?: SecurityOptions;
   parser?: Parser;
   cache?: CacheOption;
+  rateLimit?: string | false;
 };
 export type Settings = {
   port: number;
@@ -503,6 +505,7 @@ export type Settings = {
   security: SecuritySettings;
   parser: Parser;
   cache?: CacheOption;
+  rateLimit?: string | false;
 };
 export type Platform = {
   provider: string | null;

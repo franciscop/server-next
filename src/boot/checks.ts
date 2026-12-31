@@ -1,4 +1,5 @@
 import type { Middleware, Options, RouteOptions, RouteSchema } from "../types";
+import { parseRateLimit } from "../http/rateLimit";
 import {
   describe,
   is,
@@ -12,6 +13,11 @@ import {
   type Kind,
   shape,
 } from "./shape";
+
+const isRateLimit: Kind = [
+  'a limit like "100/minute"',
+  (v) => parseRateLimit(v) !== null,
+];
 
 export const checkOptions = shape<Options>("server()", {
   auth: [],
@@ -27,6 +33,7 @@ export const checkOptions = shape<Options>("server()", {
     ["a numeric string", (v) => typeof v === "string" && /^\d*$/.test(v)],
   ],
   public: [],
+  rateLimit: [isRateLimit, isFalse],
   secrets: [isString, isArray],
   security: [],
   uploads: [],
@@ -43,6 +50,7 @@ const checkRouteOptions = shape<RouteOptions>("a route", {
   params: [isSchema],
   parser: [is("auto"), is("raw"), is("stream")],
   query: [isSchema],
+  rateLimit: [isRateLimit, isFalse],
   response: [isSchema],
   schema: [isObject, isFalse],
   uploads: [],

@@ -89,7 +89,7 @@ const nobody = await hash("nobody");
 ```
 
 ```js
-  .post("/login", { body: Login }, async (ctx) => {
+  .post("/login", { body: Login, rateLimit: "5/minute" }, async (ctx) => {
     const { email, password } = ctx.body;
     const user = await db.users.findByEmail(email);
     const valid = await verify(password, user?.password ?? nobody);
@@ -99,6 +99,8 @@ const nobody = await hash("nobody");
 ```
 
 A wrong email and a wrong password get the same answer after the same time, so nobody can use it to find out who has an account.
+
+[`rateLimit`](/documentation/options#optionsratelimit) lets each IP try 5 times a minute, so nobody can go through a long list of passwords.
 
 The second argument of `login()` is what the browser receives, so pick the fields one by one and never pass the whole `user`: it has the password hash.
 
@@ -154,6 +156,6 @@ With `jwt`, `ctx.user` is what `toPublicUser` returned, so `/me` above only has 
 
 ## Before going live
 
-- **Limit the attempts.** Nothing here stops someone from trying many passwords. Count the failed ones per email and per IP in your database or Redis, or limit `/login` in your proxy.
+- **Limit the attempts per account.** `rateLimit` counts by IP, so it does not stop someone with many IPs from attacking one account. Count the failed attempts per email in your database or Redis too.
 - **Verify the emails.** Until someone clicks a link you sent, the address may not be theirs. Do not join an account with a Google or GitHub login by email before that.
 - **Changing a password** does not end the sessions that are already open. Point the credential at a row per login to be able to end them, as in [Revocable sessions in Postgres](/tutorials/j-revocable-sessions-in-postgres): create the row in these routes, and call `login(session.id)`.

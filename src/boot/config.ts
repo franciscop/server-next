@@ -113,6 +113,7 @@ export default function config(options: Options, platform: Platform): Settings {
     security: resolveSecurity(options.security),
     // Kept raw, resolved per request in applyCache, so a route can override it
     cache: options.cache,
+    rateLimit: options.rateLimit,
     public: publicDir ? Bucket(publicDir) : undefined,
     uploads: resolveUploads(options.uploads),
     cors: resolveCors(options.cors || env.CORS),

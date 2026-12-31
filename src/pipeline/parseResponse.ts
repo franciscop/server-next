@@ -1,6 +1,7 @@
 import { applyLogin } from "../auth/login";
 import { applyCache } from "../http/cache";
 import { applyCors } from "../http/cors";
+import { applyRetryAfter } from "../http/rateLimit";
 import { applySecurity } from "../http/security";
 import { clearCookie, toClear } from "../http/createCookies";
 import { send, type } from "../reply";
@@ -78,6 +79,8 @@ export async function finalize(out: Response, ctx: Context): Promise<Response> {
 
   // Secure-by-default response headers (X-Frame-Options, nosniff, HSTS, ...)
   applySecurity(out, ctx);
+
+  applyRetryAfter(out, ctx);
 
   // Cache-Control default (route/global `cache`) + auto-ETag with a 304
   // short-circuit. May rebuild `out`, so it runs before the headers below.

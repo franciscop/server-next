@@ -109,6 +109,8 @@ export type RouteOptions = {
   params?: StandardSchemaV1<any, any>;
   response?: StandardSchemaV1<any, any>;
   cache?: CacheOption;
+  // Its own limit instead of the root one, counted apart; `false` for none
+  rateLimit?: string | false;
   // Where this route's files go, replacing the root `uploads` wholesale
   // (limits included); `false` skips file fields for this route
   uploads?: string | Bucket | UploadOptions | false;
@@ -162,6 +164,8 @@ export type Options<A = AuthOption> = {
   // How request bodies are read into ctx.body (default 'auto')
   parser?: Parser;
   cache?: CacheOption;
+  // The requests each visitor can make, like '100/minute'
+  rateLimit?: string | false;
 };
 
 export type Settings = {
@@ -186,6 +190,7 @@ export type Settings = {
   security: SecuritySettings;
   parser: Parser;
   cache?: CacheOption;
+  rateLimit?: string | false;
 };
 
 export type Platform = {
