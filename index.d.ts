@@ -266,7 +266,7 @@ export type AuthEntry = {
   name: string;
   user: (ctx: AuthContext) => Promise<any>;
   domain?: string;
-  basePath?: string;
+  openPath?: string;
   routes?: () => Router;
   login?: (
     ctx: Context,

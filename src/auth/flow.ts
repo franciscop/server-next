@@ -144,6 +144,17 @@ const callbackRoute =
     }
   };
 
+// Apple sends the browser back with a form. The state cookie does not come
+// with it, since it is `SameSite=Lax`, but it does when following a redirect.
+const formCallback = (ctx: Context) => {
+  const body = (ctx.body ?? {}) as Record<string, unknown>;
+  const query = new URLSearchParams();
+  for (const key of ["code", "state", "error"]) {
+    if (typeof body[key] === "string") query.set(key, body[key]);
+  }
+  return status(303).redirect(`${ctx.url.pathname}?${query}`);
+};
+
 const checkAuth = shape<AuthConfig>("auth", {
   providers: [isString, isArray, isObject],
   strategy: [], // validate() has a longer explanation
@@ -200,6 +211,7 @@ export default function flowEntry(config: AuthConfig): AuthEntry {
   return {
     name: "flow",
     domain: config.domain,
+    openPath: callbackPath("").replace(/\/$/, ""),
 
     login:
       getUser &&
@@ -227,6 +239,11 @@ export default function flowEntry(config: AuthConfig): AuthEntry {
           callbackPath(one.name),
           SPEC,
           callbackRoute(one, redirects, finish),
+        );
+        r.post(
+          callbackPath(one.name),
+          { openapi: false, parser: "auto" },
+          formCallback,
         );
       }
       r.post("/auth/logout", SPEC, async (ctx: Context) => {

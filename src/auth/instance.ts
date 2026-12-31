@@ -22,7 +22,8 @@ export default function instanceEntry(instance: AuthInstance): AuthEntry {
 
   return {
     name: `instance:${path}`,
-    basePath: path,
+    // It checks the origin itself, with its own list
+    openPath: path,
     user: async (ctx: AuthContext) => {
       const headers = new Headers();
       for (const [key, value] of Object.entries(ctx.headers)) {

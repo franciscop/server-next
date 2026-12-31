@@ -130,7 +130,8 @@ csrf, traversalProtection, maxBodySize, csp, coop, corp, permissionsPolicy }`.
 and follow the `uploads` limits instead. `trustProxy` (`boolean | string`,
 default `true`) believes `x-forwarded-*` for `ctx.ip` and `ctx.url` only when
 the peer is private or loopback, taking the last public hop of the chain; a
-header name reads the IP from there instead, for a CDN in front of a proxy.
+header name reads the IP from there instead, for a CDN in front of a proxy (safe only
+if the server cannot be reached without going through the CDN).
 https://server-js.com/documentation/options#optionssecurity
 
 ## ctx

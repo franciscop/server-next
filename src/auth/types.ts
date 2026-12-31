@@ -145,8 +145,9 @@ export type AuthEntry = {
   name: string;
   user: (ctx: AuthContext) => Promise<any>;
   domain?: string;
-  // Where a library serves its own routes, which check the origin themselves
-  basePath?: string;
+  // The path of the routes that other sites can post to, which protect
+  // themselves in another way
+  openPath?: string;
   routes?: () => Router;
   // The credential for an id of the app, for `login()`. Without a cookie, it
   // is up to the response to carry the token

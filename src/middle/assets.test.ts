@@ -212,6 +212,37 @@ describe("static assets with an encoded name", () => {
     expect(asked).toEqual(["etc/hosts"]);
   });
 
+  it("does not serve hidden files, except for .well-known", async () => {
+    const bucket = realBucket();
+    const hidden = [
+      ".env",
+      ".git/config",
+      "docs/.env",
+      ".well-known/.env",
+      ".well-known-not/a.txt",
+    ];
+    const shown = [".well-known/security.txt", "a.b.txt", "a./b.txt"];
+    for (const name of [...hidden, ...shown]) {
+      await bucket.file(name).write("found");
+    }
+    const app = server({ public: bucket }).test();
+    for (const name of [...hidden, "%2Eenv", ".git%2Fconfig", "docs%2F.env"]) {
+      expect(`${name} ${(await app.get(`/${name}`)).status}`).toBe(
+        `${name} 404`,
+      );
+    }
+    for (const name of shown) {
+      expect(`${name} ${(await app.get(`/${name}`)).status}`).toBe(
+        `${name} 200`,
+      );
+    }
+  });
+
+  it("still lets a route answer for a hidden path", async () => {
+    const app = server({ public: realBucket() }).get("/.status", () => "up");
+    expect(await (await app.test().get("/.status")).text()).toBe("up");
+  });
+
   it("does not crash on a broken encoding", async () => {
     const app = server({ public: realBucket() }).get("/other", () => "x");
     const res = await app.test().get("/%E0%A4%A.txt");

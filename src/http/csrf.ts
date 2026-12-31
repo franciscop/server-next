@@ -57,9 +57,8 @@ export function checkCsrf(ctx: Context): void {
   // Only the host, since a proxy may not say that the visitor is on https
   if (!site && hostOf(origin) === ctx.url.host) return;
 
-  // These routes do their own check, with their own list of sites
-  const own = ctx.app.settings.auth?.basePath;
-  if (own && ctx.url.pathname.startsWith(`${own}/`)) return;
+  const open = ctx.app.settings.auth?.openPath;
+  if (open && ctx.url.pathname.startsWith(`${open}/`)) return;
 
   const { cors } = ctx.options;
   const listed = Boolean(cors && matchOrigin(cors.origin, origin));

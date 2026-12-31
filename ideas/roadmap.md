@@ -13,7 +13,6 @@ Each of these lets a visitor get in, read, or break something they should not.
 - [ ] **Uploads skip the body limit (S).** The headers and field names of a multipart body are not counted.
 - [ ] **Uploads to unknown URLs (S).** The files are stored, and then the answer is a `404`. Remove them, or do not read the body.
 - [ ] **Slow clients on Node (M).** Streams and WebSocket messages pile up in memory instead of waiting.
-- [ ] **Hidden files (S).** `public` serves `.git/config` and `.env`. Refuse names starting with a dot, except `.well-known`.
 
 ## 2. Options that do what they say
 

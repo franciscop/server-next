@@ -2058,6 +2058,14 @@ var callbackRoute = ({ name, options, provider }, redirects, finish) => async (c
     return spendState(await errorRedirect(redirects, ctx, code), ctx);
   }
 };
+var formCallback = (ctx) => {
+  const body = ctx.body ?? {};
+  const query = new URLSearchParams();
+  for (const key of ["code", "state", "error"]) {
+    if (typeof body[key] === "string") query.set(key, body[key]);
+  }
+  return status(303).redirect(`${ctx.url.pathname}?${query}`);
+};
 var checkAuth = shape("auth", {
   providers: [isString, isArray, isObject],
   strategy: [],
@@ -2098,6 +2106,7 @@ function flowEntry(config2) {
   return {
     name: "flow",
     domain: config2.domain,
+    openPath: callbackPath("").replace(/\/$/, ""),
     login: getUser && (async (ctx, id) => {
       const payload = await idPayload(config2, strategy, ctx, id);
       const token = await issue(ctx, payload, expires);
@@ -2119,6 +2128,11 @@ function flowEntry(config2) {
           callbackPath(one.name),
           SPEC,
           callbackRoute(one, redirects, finish)
+        );
+        r2.post(
+          callbackPath(one.name),
+          { openapi: false, parser: "auto" },
+          formCallback
         );
       }
       r2.post("/auth/logout", SPEC, async (ctx) => {
@@ -2150,7 +2164,8 @@ function instanceEntry(instance) {
   );
   return {
     name: `instance:${path}`,
-    basePath: path,
+    // It checks the origin itself, with its own list
+    openPath: path,
     user: async (ctx) => {
       const headers2 = new Headers();
       for (const [key, value] of Object.entries(ctx.headers)) {
@@ -2726,6 +2741,7 @@ function auth(app) {
 
 // src/middle/assets.ts
 var DEFAULT_CACHE = "public, max-age=3600";
+var HIDDEN = /(?:^|[\\/])\.(?!well-known(?:[\\/]|$))/;
 var done2 = /* @__PURE__ */ new WeakSet();
 async function assets(ctx) {
   if (!ctx.options.public || done2.has(ctx)) return;
@@ -2734,7 +2750,7 @@ async function assets(ctx) {
   if (ctx.url.pathname === "/") return;
   try {
     const key = decodeURIComponent(ctx.url.pathname).replace(/^\/+/, "");
-    if (CLIMBS.test(key)) return;
+    if (HIDDEN.test(key)) return;
     const cache3 = resolveCache(ctx.options.cache) ?? DEFAULT_CACHE;
     const res = await headers("cache-control", cache3).type(mimeOf(key)).file(ctx.options.public.file(key), { seek: ctx.headers });
     if (res.status !== 404) return res;
@@ -3634,8 +3650,8 @@ function checkCsrf(ctx) {
   const origin = headerValue(ctx.headers.origin);
   if (!site && !origin) return;
   if (!site && hostOf(origin) === ctx.url.host) return;
-  const own = ctx.app.settings.auth?.basePath;
-  if (own && ctx.url.pathname.startsWith(`${own}/`)) return;
+  const open = ctx.app.settings.auth?.openPath;
+  if (open && ctx.url.pathname.startsWith(`${open}/`)) return;
   const { cors } = ctx.options;
   const listed = Boolean(cors && matchOrigin(cors.origin, origin));
   const methods2 = cors?.methods.toLowerCase().split(/\s*,\s*/) ?? [];
