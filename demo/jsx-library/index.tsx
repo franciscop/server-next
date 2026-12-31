@@ -53,6 +53,6 @@ export default server()
   // ...and rendered to a plain string by hand, with no server involved
   .get("/fragment", () => (<Markdown>{"### Just the HTML"}</Markdown>)())
   // The library ships its own themes
-  .get("/theme.css", { schema: false }, () =>
+  .get("/theme.css", { openapi: false }, () =>
     cache("1h").file(`${import.meta.dir}/node_modules/llmrender/themes/default.css`),
   );

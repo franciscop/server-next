@@ -219,12 +219,16 @@ describe("mistakes fail at startup", () => {
       '`cache` in .get("/x") must be a string, a number or false, got true.',
     ],
     [
-      { schema: { tag: "x" } },
-      'Unknown option `tag` in the `schema` of .get("/x")',
+      { schema: { tags: "x" } },
+      'The `schema` option of .get("/x") is now `openapi`.',
     ],
     [
-      { schema: { title: 5 } },
-      '`title` in the `schema` of .get("/x") must be a string, got 5.',
+      { openapi: { tag: "x" } },
+      'Unknown option `tag` in the `openapi` of .get("/x")',
+    ],
+    [
+      { openapi: { title: 5 } },
+      '`title` in the `openapi` of .get("/x") must be a string, got 5.',
     ],
     [
       { uploads: { bucket: "./x", maxSize: 1 } },

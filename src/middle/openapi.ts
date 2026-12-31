@@ -65,15 +65,15 @@ const generateOpenApiPaths = async (
   for (const [method, routes] of Object.entries(handlers)) {
     for (const route of routes) {
       const path = route.path;
-      // Validation schemas live in the route options; `schema` is spec metadata
+      // Validation schemas live in the route options; `openapi` is spec metadata
       const meta = route.options ?? {};
-      const config = getConfig(route.options?.schema);
+      const config = getConfig(route.options?.openapi);
 
-      // The spec doesn't document itself, and `schema: false` opts a route out
+      // The spec doesn't document itself, and `openapi: false` opts a route out
       if (typeof path !== "string" || path === "*" || path === specPath) {
         continue;
       }
-      if (route.options?.schema === false) continue;
+      if (route.options?.openapi === false) continue;
 
       // Normalize path (convert ":id" to "{id}" for OpenAPI)
       const normalizedPath = path
@@ -143,7 +143,7 @@ const generateOpenApiPaths = async (
         }
       }
 
-      // Everything reader-facing comes from the route's `schema` metadata;
+      // Everything reader-facing comes from the route's `openapi` metadata;
       // handler names and comments never leak into the spec. No default
       // summary: viewers already show the method + path for untitled routes
       paths[normalizedPath][method] = {

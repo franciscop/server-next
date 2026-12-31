@@ -40,9 +40,9 @@ describe("openapi option", () => {
     }
   });
 
-  it("schema: false hides a route from the spec", async () => {
+  it("openapi: false hides a route from the spec", async () => {
     const api = server({ openapi: true })
-      .get("/", { schema: false }, () => "<html>home</html>")
+      .get("/", { openapi: false }, () => "<html>home</html>")
       .get("/users", { response: User }, () => [])
       .test();
     const spec = await (await api.get("/openapi.json")).json();
@@ -74,7 +74,7 @@ describe("openapi option", () => {
     });
   });
 
-  it("only the schema metadata reaches the spec, never handler internals", async () => {
+  it("only the openapi metadata reaches the spec, never handler internals", async () => {
     const api = server({ openapi: true })
       .get("/books", function listAllBooks() {
         // @description Every book in the store
@@ -97,7 +97,7 @@ describe("openapi option", () => {
         {
           body: User,
           response: User,
-          schema: {
+          openapi: {
             tags: "users",
             title: "Create user",
             description: "Adds one",

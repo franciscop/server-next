@@ -39,11 +39,11 @@ export default server<{ user: User }>({
   openapi: { title: "User management API" },
 })
   // ============ Pages ============
-  .get("/", { schema: false }, async (ctx) => {
+  .get("/", { openapi: false }, async (ctx) => {
     const everyone = ctx.user?.role === "admin" ? users.list({}) : [];
     return <Home user={ctx.user} everyone={everyone} />;
   })
-  .get("/docs", { schema: false }, () => <Docs />)
+  .get("/docs", { openapi: false }, () => <Docs />)
 
   // ============ User API ============
   .get("/api/me", { response: PublicUser }, requireUser, (ctx) => ctx.user)

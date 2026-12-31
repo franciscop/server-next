@@ -22,17 +22,17 @@ export default server({ openapi: true })
     {
       query: Pagination,
       response: z.array(User),
-      schema: { tags: "users", title: "List the users" },
+      openapi: { tags: "users", title: "List the users" },
     },
     () => [],
   )
-  // zod: body + response; `schema` carries the spec metadata
+  // zod: body + response; `openapi` carries the spec metadata
   .post(
     "/users",
     {
       body: User,
       response: User,
-      schema: { tags: "users", title: "Create a user" },
+      openapi: { tags: "users", title: "Create a user" },
     },
     () => 201,
   )
@@ -41,7 +41,7 @@ export default server({ openapi: true })
     {
       body: User,
       response: User,
-      schema: { tags: "users", title: "Replace a user" },
+      openapi: { tags: "users", title: "Replace a user" },
     },
     (ctx) => {
       console.log(ctx.url.params.id, ctx.body);
@@ -51,10 +51,10 @@ export default server({ openapi: true })
   // arktype
   .post(
     "/tags",
-    { body: Tag, response: Tag, schema: { tags: "tags", title: "Create a tag" } },
+    { body: Tag, response: Tag, openapi: { tags: "tags", title: "Create a tag" } },
     (ctx) => ctx.body,
   )
-  .delete("/users/:id(number)", { schema: { tags: "users" } }, (ctx) => {
+  .delete("/users/:id(number)", { openapi: { tags: "users" } }, (ctx) => {
     console.log(ctx.url.params.id);
     return 200;
   });

@@ -6,7 +6,7 @@
   "repository": "github:franciscop/server-next",
   "author": "Francisco Presencia <public@francisco.io> (https://francisco.io/)",
   "funding": "https://www.paypal.me/franciscopresencia/19",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "keywords": [
     "server",
     "node",

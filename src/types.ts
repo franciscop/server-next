@@ -90,15 +90,15 @@ export type Parser = "auto" | "raw" | "stream";
 export type CacheOption = string | number | false;
 
 // Spec-only metadata for the OpenAPI docs; inert at request time
-export type RouteSchema = {
+export type RouteOpenapi = {
   tags?: string | string[];
   title?: string;
   description?: string;
 };
 
 export type RouteOptions = {
-  // `false` hides the route from the spec
-  schema?: RouteSchema | false;
+  // How the OpenAPI docs describe this route; `false` hides it from them
+  openapi?: RouteOpenapi | false;
   // How this route reads its body, overriding the root `parser`
   parser?: Parser;
   // Standard Schemas validating each part of the request, and the response.

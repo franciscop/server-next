@@ -420,13 +420,13 @@ type Field<C, K extends keyof ContextTypes, Fallback> = K extends keyof C
   : Fallback;
 export type Parser = "auto" | "raw" | "stream";
 export type CacheOption = string | number | false;
-export type RouteSchema = {
+export type RouteOpenapi = {
   tags?: string | string[];
   title?: string;
   description?: string;
 };
 export type RouteOptions = {
-  schema?: RouteSchema | false;
+  openapi?: RouteOpenapi | false;
   parser?: Parser;
   body?: StandardSchemaV1<any, any>;
   query?: StandardSchemaV1<any, any>;

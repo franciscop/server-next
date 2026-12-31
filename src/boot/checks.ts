@@ -1,4 +1,4 @@
-import type { Middleware, Options, RouteOptions, RouteSchema } from "../types";
+import type { Middleware, Options, RouteOptions, RouteOpenapi } from "../types";
 import { parseRateLimit } from "../http/rateLimit";
 import {
   describe,
@@ -47,16 +47,16 @@ const isSchema: Kind = [
 const checkRouteOptions = shape<RouteOptions>("a route", {
   body: [isSchema],
   cache: [isString, isNumber, isFalse],
+  openapi: [isObject, isFalse],
   params: [isSchema],
   parser: [is("auto"), is("raw"), is("stream")],
   query: [isSchema],
   rateLimit: [isRateLimit, isFalse],
   response: [isSchema],
-  schema: [isObject, isFalse],
   uploads: [],
 });
 
-const checkRouteSchema = shape<RouteSchema>("schema", {
+const checkRouteOpenapi = shape<RouteOpenapi>("openapi", {
   tags: [isString, isArray],
   title: [isString],
   description: [isString],
@@ -91,9 +91,12 @@ export function checkRoute(
   options: RouteOptions,
   fns: Middleware[],
 ): void {
+  if ("schema" in options) {
+    throw new Error(`The \`schema\` option of ${where} is now \`openapi\`.`);
+  }
   checkRouteOptions(options, where);
-  if (options.schema) {
-    checkRouteSchema(options.schema, `the \`schema\` of ${where}`);
+  if (options.openapi) {
+    checkRouteOpenapi(options.openapi, `the \`openapi\` of ${where}`);
   }
   if (!fns.length) throw new Error(`${where} needs a function to run.`);
   for (const fn of fns) checkMiddleware(fn, where);

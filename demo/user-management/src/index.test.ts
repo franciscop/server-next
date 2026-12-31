@@ -170,7 +170,7 @@ describe("spec and docs", () => {
   it("serves the OpenAPI spec built from the routes", async () => {
     const spec = await (await api.get("/openapi.json")).json();
     expect(spec.info.title).toBe("User management API");
-    expect(spec.paths["/"]).toBeUndefined(); // schema: false
+    expect(spec.paths["/"]).toBeUndefined(); // openapi: false
     expect(spec.paths["/api/me"].get.responses["200"]).toBeDefined();
     expect(spec.paths["/api/users/{id}"].put.requestBody).toBeDefined();
     expect(spec.paths["/api/users"].get.parameters).toContainEqual({

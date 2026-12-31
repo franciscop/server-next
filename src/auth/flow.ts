@@ -27,7 +27,7 @@ import { type Named, parseProviders } from "./providers";
 import { callbackPath } from "./providers/oauth";
 import { readState, startState, STATE_COOKIE } from "./state";
 
-const SPEC = { schema: { tags: "auth" } };
+const SPEC = { openapi: { tags: "auth" } };
 
 // Closes a successful exchange: issues the credential and redirects
 type Finish = (ctx: Context, profile: AuthProfile) => Promise<any>;

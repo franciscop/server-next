@@ -80,7 +80,7 @@ A plugin is an object with a required `name` plus whatever it contributes:
   onResponse: recordDuration,           // lifecycle hooks
   onError: recordError,
   install(app) {                        // routes, like auth(app) does today
-    app.get('/metrics', { schema: false }, () => registry.export());
+    app.get('/metrics', { openapi: false }, () => registry.export());
   },
 }
 ```
@@ -144,7 +144,7 @@ class Metrics {
   name = 'metrics';
   #hits = new Map();
   constructor({ path = '/metrics' } = {}) { this.path = path; }
-  install(app) { app.get(this.path, { schema: false }, () => this.export()); }
+  install(app) { app.get(this.path, { openapi: false }, () => this.export()); }
   onResponse(res, ctx) { this.#hits.set(ctx.url.pathname, ...); }
 }
 

@@ -1273,15 +1273,15 @@ var isSchema = [
 var checkRouteOptions = shape("a route", {
   body: [isSchema],
   cache: [isString, isNumber, isFalse],
+  openapi: [isObject, isFalse],
   params: [isSchema],
   parser: [is("auto"), is("raw"), is("stream")],
   query: [isSchema],
   rateLimit: [isRateLimit, isFalse],
   response: [isSchema],
-  schema: [isObject, isFalse],
   uploads: []
 });
-var checkRouteSchema = shape("schema", {
+var checkRouteOpenapi = shape("openapi", {
   tags: [isString, isArray],
   title: [isString],
   description: [isString]
@@ -1303,9 +1303,12 @@ function checkUse(args) {
   );
 }
 function checkRoute(where, options, fns) {
+  if ("schema" in options) {
+    throw new Error(`The \`schema\` option of ${where} is now \`openapi\`.`);
+  }
   checkRouteOptions(options, where);
-  if (options.schema) {
-    checkRouteSchema(options.schema, `the \`schema\` of ${where}`);
+  if (options.openapi) {
+    checkRouteOpenapi(options.openapi, `the \`openapi\` of ${where}`);
   }
   if (!fns.length) throw new Error(`${where} needs a function to run.`);
   for (const fn of fns) checkMiddleware(fn, where);
@@ -1981,7 +1984,7 @@ async function readState(ctx, received) {
 }
 
 // src/auth/flow.ts
-var SPEC = { schema: { tags: "auth" } };
+var SPEC = { openapi: { tags: "auth" } };
 var wantsPage = (ctx) => String(ctx.headers.accept || "").includes("text/html");
 var wantsJson = (ctx) => String(ctx.headers.accept || "").includes("application/json");
 var target = async (where, fallback, user, ctx) => typeof where === "function" ? where(user, ctx) : where ?? fallback;
@@ -2758,11 +2761,11 @@ var generateOpenApiPaths = async (handlers, specPath) => {
     for (const route of routes) {
       const path = route.path;
       const meta2 = route.options ?? {};
-      const config2 = getConfig(route.options?.schema);
+      const config2 = getConfig(route.options?.openapi);
       if (typeof path !== "string" || path === "*" || path === specPath) {
         continue;
       }
-      if (route.options?.schema === false) continue;
+      if (route.options?.openapi === false) continue;
       const normalizedPath = path.replace(/\(\w+\)/gi, "").replace(/:([a-zA-Z0-9_]+)/g, "{$1}");
       if (!paths[normalizedPath]) {
         paths[normalizedPath] = {};

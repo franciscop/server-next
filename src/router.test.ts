@@ -155,11 +155,11 @@ describe("per-route options", () => {
 
   it("keeps route schemas off ctx.options, which is settings only", async () => {
     const api = server()
-      .get("/a", { schema: { tags: "x", title: "T" } }, (ctx) => ({
-        schema: (ctx.options as any).schema ?? null,
+      .get("/a", { openapi: { tags: "x", title: "T" } }, (ctx) => ({
+        openapi: ctx.options.openapi ?? null,
       }))
       .test();
-    expect(await (await api.get("/a")).json()).toEqual({ schema: null });
+    expect(await (await api.get("/a")).json()).toEqual({ openapi: null });
   });
 });
 

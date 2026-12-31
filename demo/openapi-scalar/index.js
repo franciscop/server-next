@@ -23,31 +23,31 @@ export default server({
   // Users
   .get(
     "/users",
-    { query: Pagination, response: z.array(withId(User)), schema: { tags: "users" } },
+    { query: Pagination, response: z.array(withId(User)), openapi: { tags: "users" } },
     () => list(users),
   )
   .post(
     "/users",
-    { body: User, response: withId(User), schema: { tags: "users" } },
+    { body: User, response: withId(User), openapi: { tags: "users" } },
     (ctx) => {
       const id = crypto.randomUUID();
       users.set(id, ctx.body);
       return status(201).json({ id, ...ctx.body });
     },
   )
-  .get("/users/:id", { schema: { tags: "users" } }, (ctx) => {
+  .get("/users/:id", { openapi: { tags: "users" } }, (ctx) => {
     return users.get(ctx.url.params.id) ?? 404;
   })
   .put(
     "/users/:id",
-    { body: User, response: withId(User), schema: { tags: "users" } },
+    { body: User, response: withId(User), openapi: { tags: "users" } },
     (ctx) => {
       if (!users.has(ctx.url.params.id)) return 404;
       users.set(ctx.url.params.id, ctx.body);
       return { id: ctx.url.params.id, ...ctx.body };
     },
   )
-  .delete("/users/:id", { schema: { tags: "users" } }, (ctx) => {
+  .delete("/users/:id", { openapi: { tags: "users" } }, (ctx) => {
     users.delete(ctx.url.params.id);
     return 204;
   })
@@ -55,37 +55,37 @@ export default server({
   // Notes
   .get(
     "/notes",
-    { query: Pagination, response: z.array(withId(Note)), schema: { tags: "notes" } },
+    { query: Pagination, response: z.array(withId(Note)), openapi: { tags: "notes" } },
     () => list(notes),
   )
   .post(
     "/notes",
-    { body: Note, response: withId(Note), schema: { tags: "notes" } },
+    { body: Note, response: withId(Note), openapi: { tags: "notes" } },
     (ctx) => {
       const id = crypto.randomUUID();
       notes.set(id, ctx.body);
       return status(201).json({ id, ...ctx.body });
     },
   )
-  .get("/notes/:id", { schema: { tags: "notes" } }, (ctx) => {
+  .get("/notes/:id", { openapi: { tags: "notes" } }, (ctx) => {
     return notes.get(ctx.url.params.id) ?? 404;
   })
   .put(
     "/notes/:id",
-    { body: Note, response: withId(Note), schema: { tags: "notes" } },
+    { body: Note, response: withId(Note), openapi: { tags: "notes" } },
     (ctx) => {
       if (!notes.has(ctx.url.params.id)) return 404;
       notes.set(ctx.url.params.id, ctx.body);
       return { id: ctx.url.params.id, ...ctx.body };
     },
   )
-  .delete("/notes/:id", { schema: { tags: "notes" } }, (ctx) => {
+  .delete("/notes/:id", { openapi: { tags: "notes" } }, (ctx) => {
     notes.delete(ctx.url.params.id);
     return 204;
   })
 
   // The docs UI: Scalar's shell over /openapi.json
-  .get("/docs", { schema: false }, () => type("html").send(`<!doctype html>
+  .get("/docs", { openapi: false }, () => type("html").send(`<!doctype html>
 <html>
   <head>
     <title>Notes API Docs</title>

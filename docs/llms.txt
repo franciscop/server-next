@@ -74,7 +74,7 @@ https://server-js.com/documentation/router#path
 | `uploads` | `path \| Bucket \| object \| false` | Replaces the root `uploads` wholesale |
 | `cache` | `string \| number \| false` | `Cache-Control` for this route |
 | `rateLimit` | `string \| false` | This route's own limit, counted apart from the root one; not on `.socket()` |
-| `schema` | `object \| false` | OpenAPI metadata (tags, summary); `false` hides the route |
+| `openapi` | `object \| false` | `{ tags, title, description }` for the OpenAPI spec; `false` hides the route |
 
 https://server-js.com/documentation/router#options
 

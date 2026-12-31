@@ -36,7 +36,6 @@ Each of these lets a visitor get in, read, or break something they should not.
 
 - [ ] **Bun limits (M).** Bun cuts quiet handlers and streams after about 12s, and bodies over 128mb whatever `maxBodySize` says.
 - [ ] **`onError` and `onResponse` (S).** Accept everything a route can return.
-- [ ] **Rename the route option `schema` to `openapi` (S).** It sits next to four real schemas.
 - [ ] **`security` names (S).** Rename `frameguard` to `frameGuard`, like `noSniff`, and remove `xssProtection`, for a filter that browsers no longer have.
 - [ ] **End an event stream (S).** `sse((send, close) => {})`. It has to tell the browser first, or `EventSource` connects again.
 - [ ] **API keys next to logins (M).** `auth` takes one method, so an app with a login cannot also accept keys.
@@ -48,7 +47,6 @@ Each of these lets a visitor get in, read, or break something they should not.
 
 ## 4. Release
 
-- [ ] **License.** It is `UNLICENSED`, without a `LICENSE` file.
 - [ ] **CI on Node and Workers (M).** The demos also test the committed `index.js`, which can be older than `src`.
 - [ ] **Demos (M).** `react`, `errors` and `inference` are broken, and the plain JS ones do not start on Node.
 - [ ] **Docs (M).** Deployment, coming from Express, and a changelog. The first example of the second tutorial shows its link as text, and `llms.txt` is missing options. The migration guide calls this version 2.x, and `uploads.validate` cannot see a CAPTCHA sent in the form.
