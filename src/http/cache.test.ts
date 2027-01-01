@@ -1,4 +1,4 @@
-import server, { cache, status } from "../index";
+import server, { cache, cookies, status } from "../index";
 
 describe("cache() reply helper", () => {
   it("sets Cache-Control from a duration string", async () => {
@@ -150,5 +150,46 @@ describe("cache as a literal header", () => {
     expect(res.headers.get("cache-control")).toBe(
       "public, max-age=31536000, immutable",
     );
+  });
+});
+
+describe("the cache option with personal responses", () => {
+  const cacheOf = async (handler: any, options = {}, headers = {}) => {
+    const api = server({ cache: "1h", ...options })
+      .get("/", handler)
+      .test();
+    return (await api.get("/", { headers })).headers.get("cache-control");
+  };
+
+  it("is private for a signed-in user", async () => {
+    const auth = () => ({ id: "1" });
+    expect(await cacheOf(() => "hi", { auth })).toBe("private, max-age=3600");
+  });
+
+  it("is public for a visitor of the same app", async () => {
+    const auth = () => undefined;
+    expect(await cacheOf(() => "hi", { auth })).toBe("public, max-age=3600");
+  });
+
+  it("is private when it sets a cookie", async () => {
+    const handler = () => cookies("a", "b").send("hi");
+    expect(await cacheOf(handler)).toBe("private, max-age=3600");
+  });
+
+  it("is private for a request with an Authorization header", async () => {
+    const headers = { authorization: "Bearer abc" };
+    expect(await cacheOf(() => "hi", {}, headers)).toBe(
+      "private, max-age=3600",
+    );
+  });
+
+  it("sends a literal value as written", async () => {
+    const options = { auth: () => ({ id: "1" }), cache: "public, max-age=5" };
+    expect(await cacheOf(() => "hi", options)).toBe("public, max-age=5");
+  });
+
+  it("keeps no-store", async () => {
+    const options = { auth: () => ({ id: "1" }), cache: false };
+    expect(await cacheOf(() => "hi", options)).toBe("no-store");
   });
 });

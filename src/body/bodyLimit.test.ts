@@ -177,4 +177,32 @@ describe("security.maxBodySize (request size limit)", () => {
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("13"); // all bytes reached the handler
   });
+
+  it("does not cap stream mode when the length is declared", async () => {
+    const api = server({ security: { maxBodySize: "8b" } })
+      .post("/", { parser: "stream" }, async (ctx) =>
+        String((await new Response(ctx.body).text()).length),
+      )
+      .test();
+    const res = await api.post("/", "x".repeat(50), {
+      headers: { "content-length": "50" },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("50");
+  });
+
+  it("stops reading a raw body of unknown length at the limit", async () => {
+    let sent = 0;
+    const stream = new ReadableStream({
+      pull(c) {
+        if (++sent > 1000) return c.close();
+        c.enqueue(new Uint8Array(1000));
+      },
+    });
+    const api = server({ security: { maxBodySize: "8kb" } })
+      .post("/", { parser: "raw" }, (ctx) => String(ctx.body?.length))
+      .test();
+    expect((await api.post("/", stream)).status).toBe(413);
+    expect(sent).toBeLessThan(50);
+  });
 });

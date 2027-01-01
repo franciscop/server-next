@@ -21,8 +21,9 @@ export type LimitOptions = {
 
 // The `uploads` option's object form: where to store files, plus optional
 // per-file validation. A bare path/Bucket streams files through unvalidated.
-export type UploadOptions = LimitOptions & {
+export type UploadOptions = Omit<LimitOptions, "fileType"> & {
   bucket: string | Bucket;
+  fileType?: string | string[];
   validate?: UploadValidate;
 };
 
@@ -32,7 +33,7 @@ const checkUploads = shape<UploadOptions>("uploads", {
   maxTotalSize: [isNumber, isString],
   maxFiles: [isNumber],
   minFileSize: [isNumber, isString],
-  fileType: [isArray],
+  fileType: [isString, isArray],
   validate: [isFunction],
 });
 
@@ -83,12 +84,12 @@ export function resolveUploads(
       maxTotalSize: maxTotalSize ?? DEFAULT_TOTAL_SIZE,
       maxFiles: maxFiles ?? DEFAULT_FILES,
       minFileSize,
-      fileType,
+      fileType: typeof fileType === "string" ? [fileType] : fileType,
       validate,
     };
   }
   return {
-    bucket: Bucket_(up)!,
+    bucket: Bucket_(up, "uploads")!,
     maxFileSize: DEFAULT_FILE_SIZE,
     maxTotalSize: DEFAULT_TOTAL_SIZE,
     maxFiles: DEFAULT_FILES,

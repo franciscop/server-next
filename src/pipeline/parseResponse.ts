@@ -52,7 +52,7 @@ export default async function parseResponse(
 
   out = await applyLogin(out, ctx);
 
-  // An event stream needs the request it answers: its abort, its idle timeout
+  // An event stream closes when the request it answers is aborted
   wireSse(out, ctx);
   return out;
 }

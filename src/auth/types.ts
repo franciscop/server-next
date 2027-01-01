@@ -42,7 +42,7 @@ export type AuthMeta = {
 export type AuthClaims = { sub: string } & Record<string, any>;
 
 // Only the handshake is configured per provider; everything else is app-wide.
-// Unknown keys pass through to that provider's authorize URL.
+// Other keys are the provider's own, like the `domain` of Auth0.
 export type ProviderOptions = {
   // Explicit credentials; otherwise <PROVIDER>_CLIENT_ID / _CLIENT_SECRET
   clientId?: string;

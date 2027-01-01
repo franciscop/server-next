@@ -146,4 +146,32 @@ describe("cors", () => {
     // CORS headers are still applied on top of the user's own response
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
   });
+
+  const preflight = (cors: any) =>
+    server({ cors })
+      .put("/", () => 200)
+      .test()
+      .options("/", {
+        headers: {
+          origin: "https://a.com",
+          "access-control-request-method": "PUT",
+          "access-control-request-headers": "authorization,content-type",
+        },
+      });
+
+  it("allows the headers that the browser asks for", async () => {
+    const credentials = { origin: "https://a.com", credentials: true };
+    for (const cors of [true, "*", "https://a.com", credentials]) {
+      const { headers } = await preflight(cors);
+      expect(headers.get("access-control-allow-headers")).toBe(
+        "authorization,content-type",
+      );
+      expect(headers.get("vary")).toContain("Access-Control-Request-Headers");
+    }
+  });
+
+  it("keeps the headers that the app lists", async () => {
+    const { headers } = await preflight({ headers: ["x-a", "x-b"] });
+    expect(headers.get("access-control-allow-headers")).toBe("x-a,x-b");
+  });
 });

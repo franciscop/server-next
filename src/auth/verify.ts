@@ -37,7 +37,11 @@ function keysOf(
   if (!entry || (refresh && Date.now() - entry.at > 60_000)) {
     const keys = (async () => {
       const discovery = await discover(issuer);
-      const set = await fetch(discovery.jwks_uri).then((r) => r.json());
+      const url = discovery.jwks_uri;
+      const set = await fetch(url)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+      if (!set) throw ServerError.AUTH_ISSUER_UNREACHABLE({ url });
       const out = new Map<string, CryptoKey>();
       for (const jwk of set.keys ?? []) {
         const algorithm = ALGS[jwk.alg];

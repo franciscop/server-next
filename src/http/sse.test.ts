@@ -170,23 +170,43 @@ describe("sse()", () => {
     }
   });
 
-  it("lifts Bun's idle timeout for this request only", async () => {
-    const calls: [Request, number][] = [];
-    const bun = {
-      timeout: (req: Request, seconds: number) => calls.push([req, seconds]),
-      requestIP: () => ({ address: "127.0.0.1" }),
-    };
-    const app = server()
-      .get("/events", () => sse(() => {}))
-      .get("/", () => "hi");
+  it("ends for good with close(), running the cleanup once", async () => {
+    let cleaned = 0;
+    const app = server().get("/", () =>
+      sse((send, close) => {
+        send("bye");
+        close();
+        close();
+        send("late");
+        return () => cleaned++;
+      }),
+    );
+    const text = await (await app.test().get("/")).text();
+    const [event, last, rest] = text.split("\n\n");
+    expect(event).toBe("data: bye");
+    expect(last).toMatch(/^id: [\w-]+$/);
+    expect(rest).toBe("");
+    await tick();
+    expect(cleaned).toBe(1);
 
-    await app.fetch(new Request("http://localhost/"), bun as any);
-    expect(calls).toEqual([]);
+    // What the browser does on its own once the stream ends
+    const headers = { "last-event-id": last.replace("id: ", "") };
+    expect((await app.test().get("/", { headers })).status).toBe(204);
+    const other = { "last-event-id": "42" };
+    const again = await app.test().get("/", { headers: other });
+    expect(again.status).toBe(200);
+    await again.body!.cancel();
+  });
 
-    const req = new Request("http://localhost/events");
-    const res = await app.fetch(req, bun as any);
-    expect(calls).toEqual([[req, 0]]);
-    await res.body!.cancel();
+  it("lets the browser connect again when start throws", async () => {
+    const realError = console.error;
+    console.error = () => {};
+    const res = await server()
+      .get("/", () => sse(() => Promise.reject(new Error("boom"))))
+      .test()
+      .get("/");
+    expect(await res.text()).toBe("");
+    console.error = realError;
   });
 
   it("keeps headers set earlier in the chain", async () => {

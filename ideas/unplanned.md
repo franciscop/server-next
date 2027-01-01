@@ -53,3 +53,16 @@ LLMs, which often read only a few files, and do not mind the repetition.
 
 The cost is that a router cannot be added twice under different paths, like `/v1`
 and `/v2`.
+
+## Refusing routes that can never run
+
+`/users/:id` above `/users/me` hides it, and Server could refuse to start. But it
+means comparing every pair of routes, with their params, wildcards and optional
+parts, and a mistake there would stop a valid app from starting. The docs explain
+that the order matters.
+
+## Several methods in `auth`
+
+`auth: ['cookie:github', (ctx) => findByKey(...)]`, where the first that finds a user
+wins, would let an app with a login accept API keys too. It makes `auth` a mess: an
+app that needs both can write its own `auth` function.

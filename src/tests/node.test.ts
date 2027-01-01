@@ -62,6 +62,16 @@ describe.skipIf(!Bun.which("node"))("on real Node", () => {
     expect(out.endLate).toEqual(gone);
   });
 
+  it("reads a stream only as fast as the client", () => {
+    expect(out.pulledEarly).toBeLessThan(20);
+    expect(out.receivedAll).toBe(true);
+    expect(out.pulledGone).toBeLessThan(20);
+  });
+
+  it("disconnects a socket that does not read", () => {
+    expect(out.stuck).toEqual({ state: 3, sockets: 0 });
+  });
+
   it("survives a socket handler that throws", () => {
     expect(out.afterBadMessage).toBe(302);
   });

@@ -148,10 +148,10 @@ export type Options<A = AuthOption> = {
   port?: number;
   // Signs tokens. Several rotate: the first signs, any of them verifies
   secrets?: string | string[];
-  public?: string | Bucket;
+  public?: string | Bucket | false;
   uploads?: string | Bucket | UploadOptions | false;
   cors?: CorsOptions;
-  auth?: A;
+  auth?: A | false;
   // Serve the generated OpenAPI spec: `true` for /openapi.json, a string for
   // another path, or an object also overriding the package.json-derived info
   openapi?:

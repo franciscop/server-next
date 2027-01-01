@@ -76,10 +76,24 @@ export class NodeWebSocket {
   }
 
   send(data: string | Buffer | Uint8Array): void {
-    if (this.closed) return;
+    if (this.readyState !== 1) return;
     const isString = typeof data === "string";
     const payload = isString ? Buffer.from(data) : Buffer.from(data as any);
-    this.socket.write(encodeFrame(payload, isString ? TEXT : BINARY));
+    this.write(payload, isString ? TEXT : BINARY);
+  }
+
+  // What a client has not read waits in memory, so one that stops reading is
+  // disconnected. Its `close` runs later, not while someone is broadcasting.
+  private write(payload: Buffer, opcode: number): void {
+    if (this.socket.writableLength > MAX_MESSAGE) {
+      this.readyState = 2; // CLOSING
+      console.warn(
+        "[server:socket] Disconnected a client that is not reading its messages",
+      );
+      this.socket.destroy();
+      return;
+    }
+    this.socket.write(encodeFrame(payload, opcode));
   }
 
   close(code = 1000, reason = ""): void {
@@ -161,7 +175,7 @@ export class NodeWebSocket {
       return;
     }
     if (opcode === PING) {
-      if (!this.closed) this.socket.write(encodeFrame(payload, PONG));
+      if (this.readyState === 1) this.write(payload, PONG);
       return;
     }
     if (opcode === PONG) return;

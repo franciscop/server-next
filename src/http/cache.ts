@@ -1,5 +1,6 @@
 import type { CacheOption, Context } from "..";
 import { parse } from "../util/duration";
+import { toClear } from "./createCookies";
 import etag, { fileTagged, hasTag } from "./etag";
 import setIfAbsent from "./setIfAbsent";
 
@@ -21,6 +22,23 @@ export function resolveCache(
   if (/^\s*-?\.?\d/.test(value))
     throw new Error(`Invalid \`cache\`: "${value}"`);
   return value.trim() || null;
+}
+
+// Made for one person, so a CDN must not store it for the others
+const isPersonal = (out: Response, ctx: Context): boolean =>
+  Boolean(
+    ctx.user ||
+    ctx.headers.authorization ||
+    out.headers.has("set-cookie") ||
+    toClear(ctx),
+  );
+
+// A literal `cache: 'public, ...'` is sent as written, even when personal
+function cacheFor(out: Response, ctx: Context): string | null {
+  const { cache } = ctx.options;
+  const value = resolveCache(cache);
+  if (!value || value === cache || !isPersonal(out, ctx)) return value;
+  return value.replace(/^public/, "private");
 }
 
 function notModified(from: Headers): Response {
@@ -53,7 +71,7 @@ export async function applyCache(
   if (ctx.method !== "get" && ctx.method !== "head") return out;
   if (out.status !== 200 && out.status !== 206) return out;
 
-  setIfAbsent(out.headers, "cache-control", resolveCache(ctx.options.cache));
+  setIfAbsent(out.headers, "cache-control", cacheFor(out, ctx));
 
   // Part of a file, which file() already matched against the request
   if (out.status === 206) return out;

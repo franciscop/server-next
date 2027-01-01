@@ -8,11 +8,20 @@ export type SseSend = {
 // Returns the cleanup to run once the client is gone, or nothing
 export type SseStart = (
   send: SseSend,
+  // Ends the stream for good, without the browser connecting again
+  close: () => void,
 ) => void | (() => unknown) | Promise<void | (() => unknown)>;
 
 // Under a minute, so proxies that drop quiet connections (nginx at 60s,
 // Cloudflare at 100s) never see one
 const PING = 15_000;
+
+// A browser connects again when a stream ends, sending the last id it got. With
+// this one it is answered a 204, which is how the server tells it to stop.
+const ENDED = "server-sse-ended";
+
+export const isEnded = (ctx: Context): boolean =>
+  ctx.headers["last-event-id"] === ENDED;
 
 const encoder = new TextEncoder();
 
@@ -26,19 +35,8 @@ function format(event: string | undefined, data: unknown): string {
   return `${out}\n`;
 }
 
-// What parseResponse needs to finish wiring a stream it did not create:
-// closing it when the request aborts, and lifting the runtime's idle timeout
+// What parseResponse needs to close a stream when its request aborts
 const streams = new WeakMap<Response, () => void>();
-
-// The runtime's per-request idle timeout (Bun's `server.timeout`), when it has one
-const timeouts = new WeakMap<object, (seconds: number) => void>();
-
-export function setTimeoutControl(
-  ctx: object,
-  timeout?: (seconds: number) => void,
-): void {
-  if (timeout) timeouts.set(ctx, timeout);
-}
 
 export function createSse(start: SseStart, init: ResponseInit): Response {
   let controller!: ReadableStreamDefaultController<Uint8Array>;
@@ -73,6 +71,11 @@ export function createSse(start: SseStart, init: ResponseInit): Response {
     run(cleanup);
   };
 
+  const end = () => {
+    write(`id: ${ENDED}\n\n`);
+    close();
+  };
+
   const fail = (error: unknown) => {
     console.error("[server:error] sse:", error);
     close();
@@ -94,7 +97,7 @@ export function createSse(start: SseStart, init: ResponseInit): Response {
   }) as SseSend;
 
   try {
-    const result = start(send);
+    const result = start(send, end);
     Promise.resolve(result).then((fn) => {
       // Left before an async start finished: its cleanup is still owed
       if (closed) run(fn ?? undefined);
@@ -113,7 +116,6 @@ export function createSse(start: SseStart, init: ResponseInit): Response {
 export function wireSse(res: Response, ctx: Context): void {
   const close = streams.get(res);
   if (!close) return;
-  timeouts.get(ctx)?.(0);
   if (ctx.signal.aborted) return close();
   ctx.signal.addEventListener("abort", close, { once: true });
 }

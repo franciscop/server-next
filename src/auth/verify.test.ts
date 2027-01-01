@@ -317,3 +317,41 @@ describe("ctx.auth for a token minted elsewhere", () => {
     expect(Date.now() - new Date(body.issuedAt).getTime()).toBeLessThan(5000);
   });
 });
+
+describe("an issuer whose keys cannot be downloaded", () => {
+  const ISSUER = "https://down-issuer.test";
+  const realFetch = globalThis.fetch;
+  let keys: () => Response | Promise<Response>;
+  let token: string;
+
+  beforeAll(async () => {
+    const issuer = await testIssuer(ISSUER, false);
+    token = await signRS256(issuer.key, { iss: ISSUER, aud: "a", sub: "u1" });
+    globalThis.fetch = (async (url: any) => {
+      if (String(url) === `${ISSUER}/keys`) return keys();
+      return Response.json({ jwks_uri: `${ISSUER}/keys` });
+    }) as any;
+  });
+  afterAll(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  const failures: Record<string, () => Response | Promise<Response>> = {
+    "a network error": () => Promise.reject(new Error("offline")),
+    "a 503": () => Response.json({ error: "busy" }, { status: 503 }),
+    "a page instead of keys": () => new Response("<h1>Maintenance</h1>"),
+  };
+  for (const [name, failure] of Object.entries(failures)) {
+    it(`keeps the cookie after ${name}`, async () => {
+      keys = failure;
+      const res = await server({
+        auth: { issuer: ISSUER, audience: "a", cookie: "__session" },
+      })
+        .get("/me", (ctx) => ctx.user ?? "anonymous")
+        .test()
+        .get("/me", { headers: { cookie: `__session=${token}` } });
+      expect(res.status).toBe(502);
+      expect(res.headers.get("set-cookie")).toBe(null);
+    });
+  }
+});

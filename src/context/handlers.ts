@@ -46,6 +46,10 @@ export const Fetchable = async (
     Object.assign(globalThis.env, env);
   }
 
+  // Bun cuts what is quiet for 10 seconds, like a slow query. This is its
+  // maximum; with no limit, the connections left idle would never close.
+  env?.timeout?.(request, 255);
+
   try {
     const reqInfo = {
       method: request.method,
@@ -55,9 +59,6 @@ export const Fetchable = async (
       // Bun passes its server here, which is where the socket IP comes from
       remoteAddress: env?.requestIP?.(request)?.address || "",
       body: request.body,
-      timeout: env?.timeout
-        ? (seconds: number) => env.timeout!(request, seconds)
-        : undefined,
     };
     return await handleRequest(app, reqInfo);
   } catch (error) {

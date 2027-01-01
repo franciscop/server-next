@@ -241,7 +241,7 @@ ServerError.extend({
     status: 502,
     message: "Cannot reach the OIDC issuer at {url}",
     hint:
-      "The issuer's discovery document could not be fetched. Check the " +
+      "The issuer's discovery document or keys could not be fetched. Check the " +
       "`issuer` URL (it must serve /.well-known/openid-configuration) and " +
       "that this server has network access to it.",
   },

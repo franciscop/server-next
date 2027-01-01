@@ -1,3 +1,4 @@
+import { Memory } from "bucket";
 import { resolve } from "node:path";
 import server, { router, status } from "..";
 
@@ -177,8 +178,8 @@ describe("mistakes fail at startup", () => {
       "`maxFiles` in `uploads` must be a number, got NaN.",
     ],
     [
-      { uploads: { bucket: "./x", fileType: ".png" } },
-      '`fileType` in `uploads` must be an array, got ".png".',
+      { uploads: { bucket: "./x", fileType: 5 } },
+      "`fileType` in `uploads` must be a string or an array, got 5.",
     ],
     [{ openapi: { titel: "x" } }, "Unknown option `titel` in `openapi`"],
     [
@@ -244,6 +245,54 @@ describe("mistakes fail at startup", () => {
     });
   }
 
+  it("names the option when it is not a folder nor a bucket", () => {
+    const message = "must be a folder path or a bucket, got true.";
+    expect(() => app({ public: true })).toThrow(`\`public\` ${message}`);
+    expect(() => app({ uploads: true })).toThrow(`\`uploads\` ${message}`);
+  });
+
+  it("rejects unknown param types", () => {
+    for (const path of [
+      "/:id(foo)",
+      "/:id(\\d+)",
+      "/a/:id()/b",
+      "/:id(Number)",
+    ]) {
+      expect(() => app().get(path, fn)).toThrow(/Invalid parameter ":id\(/);
+    }
+    const fine = [
+      "/:id",
+      "/:id?",
+      "/:id(number)",
+      "/:id(date)?",
+      "/:id(string)/b",
+      "/:some-id",
+      "/wiki/Foo_(bar)",
+      "/files/*",
+    ];
+    for (const path of fine) expect(() => app().get(path, fn)).not.toThrow();
+  });
+
+  it("rejects unknown socket events", () => {
+    const message = /never runs.*"open", "message" and "close"/;
+    expect(() => app().socket("connected", fn)).toThrow(message);
+    expect(() => app().socket(fn)).toThrow(message);
+    expect(() => (router() as any).socket("/chat", fn)).toThrow(message);
+    for (const event of ["open", "message", "close"]) {
+      expect(() => app().socket(event, fn)).not.toThrow();
+    }
+  });
+
+  it("rejects options that the method never reads", () => {
+    const body = { "~standard": { validate: (value: any) => ({ value }) } };
+    expect(() => app().socket("open", { cache: false }, fn)).toThrow(
+      "Sockets are not requests, so they take no `cache`.",
+    );
+    expect(() => app().get("/", { body }, fn)).toThrow(/Use a `query` schema/);
+    expect(() => app().head("/", { body }, fn)).toThrow(/has no body/);
+    expect(() => app().delete("/", { body }, fn)).not.toThrow();
+  });
+
   it("accepts every form of the options", () => {
     const fine: any[] = [
       { port: 3001 },
@@ -296,5 +345,21 @@ describe("an app Bun never serves", () => {
       `await server().get("/", () => "x").test().get("/");`,
     );
     expect(text).not.toContain("never served");
+  });
+});
+
+describe("a single `fileType`", () => {
+  it("filters like a list of one", async () => {
+    const uploads: any = { bucket: Memory(), fileType: ".txt" };
+    const api = server({ uploads })
+      .post("/", () => "ok")
+      .test();
+    const send = (name: string, type: string) => {
+      const form = new FormData();
+      form.append("file", new File(["hello"], name, { type }));
+      return api.post("/", form);
+    };
+    expect((await send("a.txt", "text/plain")).status).toBe(200);
+    expect((await send("a.csv", "text/csv")).status).toBe(415);
   });
 });

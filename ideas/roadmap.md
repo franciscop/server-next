@@ -1,37 +1,9 @@
 # Roadmap to 1.0
 
-Steps 1 to 4 are needed for 1.0, in order. Sizes: S, M, L.
-
-## 1. Safe to put on the internet
-
-Each of these lets a visitor get in, read, or break something they should not.
-
-- [ ] **Unverified emails (S).** Entra uses `preferred_username` as the email. Fix in antarctic. See [emailVerified](./email-verified.md).
-- [ ] **Slow clients on Node (M).** Streams and WebSocket messages pile up in memory instead of waiting.
-
-## 2. Options that do what they say
-
-- [ ] **`false` loses to the environment (S).** `CORS=*` enables `cors: false`; the same happens with `public` and `auth`.
-- [ ] **Personal responses cached as public (S).** `cache: '1h'` sends `public` with a cookie or a signed-in user. Send `private`.
-- [ ] **`parser: 'stream'` refuses bodies over 1mb (S)** when they declare their length.
-- [ ] **CORS headers (S).** Browsers do not accept `*` for the headers with credentials, and it does not include `Authorization`, which a JWT needs. Send back the requested ones.
-- [ ] **Provider options (M).** `prompt`, `allow_signup` and others are documented but never sent.
-- [ ] **Options that do nothing (S).** `cache` on a socket, and a `body` schema on a `.get()`. Refuse them at startup, and warn when the `public` folder does not exist.
-- [ ] **`fileType: '.png'` (S).** Accept a single one, not only a list.
-- [ ] **`public: true` (S).** The error speaks of an invalid bucket. Name the option.
-- [ ] **Unknown param types (S).** `/:id(foo)` is ignored. Refuse it at startup.
-- [ ] **Routes that can never run (M).** `/users/:id` above `/users/me` hides it silently. The first match still wins, but refuse to start and say which route to move up, also across routers.
-- [ ] **Unknown socket events (S).** `.socket('connected')` starts and never runs. Refuse to start, and list `open`, `message` and `close`.
-- [ ] **Failed key downloads sign users out (S).** Answer an error and keep the cookie.
-- [ ] **`.env` on Node (S).** The docs say it is loaded, and it is not.
+Steps 3 and 4 are needed for 1.0, in order. Sizes: S, M, L.
 
 ## 3. The API to keep
 
-- [ ] **Bun limits (M).** Bun cuts quiet handlers and streams after about 12s, and bodies over 128mb whatever `maxBodySize` says.
-- [ ] **`onError` and `onResponse` (S).** Accept everything a route can return.
-- [ ] **End an event stream (S).** `sse((send, close) => {})`. It has to tell the browser first, or `EventSource` connects again.
-- [ ] **API keys next to logins (M).** `auth` takes one method, so an app with a login cannot also accept keys.
-- [ ] **`index.html` in `public` (S).** It is not served at `/`. Serve it, or say so in the docs.
 - [ ] **`ctx.user` types (M).** Wrong for `jwt:clerk`, for `toPublicUser`, and for the fields that are not kept. See [user metadata](./user-metadata.md).
 - [ ] **Socket types (M).** `ctx.url` and `ctx.headers` have types but do not exist, and any event name is accepted.
 - [ ] **Other types (M).** Handlers can return anything, the published types need a global `JSX`, `ServerError` is not usable as a type, and `ctx.time` is optional.
@@ -52,6 +24,7 @@ These add to the API or fix details, so they can wait.
 - [Hook arrays and plugins](./plugins.md), and [route guards](./route-guards.md).
 - [A shared store for `rateLimit`](./rate-limit.md), for several servers.
 - [Paths for WebSockets](./socket-paths.md), to have rooms.
+- Login options for the page of the provider, like `prompt` or `allow_signup`.
 - An option to check the `Origin` of WebSockets.
 - Invalid OpenAPI output for sockets, dates and optional params.
 - Bodies in `raw` mode and uploads to slow storage use more memory than needed.

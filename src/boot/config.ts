@@ -103,8 +103,9 @@ export default function config(options: Options, platform: Platform): Settings {
   rejectMisplacedOptions(options);
   checkOptions(options);
 
-  const publicDir = options.public || env.PUBLIC;
-  const auth = options.auth || env.AUTH;
+  // `false` is a choice, so it also wins over the environment
+  const publicDir = options.public ?? env.PUBLIC;
+  const auth = options.auth ?? env.AUTH;
   const secrets = resolveSecrets(options.secrets);
   const fallback = fallbackSecrets();
 
@@ -119,9 +120,9 @@ export default function config(options: Options, platform: Platform): Settings {
     // Kept raw, resolved per request in applyCache, so a route can override it
     cache: options.cache,
     rateLimit: options.rateLimit,
-    public: publicDir ? Bucket(publicDir) : undefined,
+    public: publicDir ? Bucket(publicDir, "public") : undefined,
     uploads: resolveUploads(options.uploads),
-    cors: resolveCors(options.cors || env.CORS),
+    cors: resolveCors(options.cors ?? env.CORS),
     // The env string is validated (and rejected) inside parseAuth
     auth: auth ? parseAuth(auth as Options["auth"]) : undefined,
     openapi: resolveOpenapi(options.openapi),

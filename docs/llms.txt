@@ -82,7 +82,9 @@ https://server-js.com/documentation/router#options
 
 `server(options)`. `PORT`, `SECRETS`, `PUBLIC`, `CORS` and `AUTH`
 are read from the environment when the option is not passed; an explicit option
-always wins. https://server-js.com/documentation/options#environment-variables
+always wins, `false` included. Node only loads `.env` with
+`node --env-file=.env index.js`.
+https://server-js.com/documentation/options#environment-variables
 
 | Option | Type | Default | Description |
 |---|---|---|---|
@@ -93,7 +95,7 @@ always wins. https://server-js.com/documentation/options#environment-variables
 | `auth` | `string \| function \| object` | off (`AUTH`) | Resolves `ctx.user`; mounts login routes when it owns the flow. https://server-js.com/documentation/options#optionsauth |
 | `cors` | `boolean \| string \| string[] \| object` | off | `{ origin, methods, headers, credentials }`; `credentials: true` needs exact origins, never `*`. https://server-js.com/documentation/options#optionscors |
 | `parser` | `'auto' \| 'raw' \| 'stream'` | `'auto'` | How bodies are read into `ctx.body`. https://server-js.com/documentation/options#optionsparser |
-| `cache` | `string \| number \| false` | off | Default `Cache-Control`. https://server-js.com/documentation/options#optionscache |
+| `cache` | `string \| number \| false` | off | Default `Cache-Control`; a duration is `private` for signed-in users. https://server-js.com/documentation/options#optionscache |
 | `rateLimit` | `string \| false` | off | `'100/minute'`, `'5/15m'`: requests per visitor (`ctx.user.id`, or the IP). `429` with `Retry-After` over it. Counted in memory, per server. https://server-js.com/documentation/options#optionsratelimit |
 | `security` | `SecurityOptions` | on | https://server-js.com/documentation/options#optionssecurity |
 | `openapi` | `boolean \| string \| object` | off | Serves the generated spec at `/openapi.json`. https://server-js.com/documentation/options#optionsopenapi |
@@ -112,7 +114,7 @@ https://server-js.com/documentation/options#optionsuploads
 | `maxTotalSize` | `number \| string` | `'100mb'` | Across one request (`413`) |
 | `maxFiles` | `number` | `100` | Per request (`413`) |
 | `minFileSize` | `number \| string` | none | Checked after the write, file removed (`400`) |
-| `fileType` | `string[]` | none | Extensions (`.jpg`), MIME types (`image/jpeg`), bare names (`csv`), wildcards (`image/*`). Checked against the stored type (`415`) |
+| `fileType` | `string \| string[]` | none | Extensions (`.jpg`), MIME types (`image/jpeg`), bare names (`csv`), wildcards (`image/*`). Checked against the stored type (`415`) |
 | `validate` | `(ctx) => boolean` | none | Runs before the body is read, with the rest of `ctx` ready (user, params, headers). `true` allows, `false` refuses with `403`; throw for your own error |
 
 Stored files are named by the server: a random key plus the extension of the
@@ -178,7 +180,7 @@ Helpers, all chainable, terminal ones return a `Response`:
 | `file(path \| BucketFile)` | terminal | Streams it. https://server-js.com/documentation/reply#file |
 | `redirect(path)` | terminal | `302` by default. https://server-js.com/documentation/reply#redirect |
 | `login(id, data?)` | chainable | Signs in from your own route, with `auth: { getUser }`. Sends the cookie, or `{ token }` with `token` and `jwt`, plus `data`. Only `.redirect(path)` can follow it. https://server-js.com/documentation/reply#login |
-| `sse(fn)` | terminal | Server-sent events: `send(data)` or `send(name, data)`, the returned function runs on disconnect. https://server-js.com/documentation/reply#sse |
+| `sse(fn)` | terminal | Server-sent events: `send(data)` or `send(name, data)`, the returned function runs on disconnect. `sse((send, close) => {})` to end it with `close()`. https://server-js.com/documentation/reply#sse |
 | `status(code)` | chainable | https://server-js.com/documentation/reply#status |
 | `type(mime \| ext)` | chainable | https://server-js.com/documentation/reply#type |
 | `headers(obj)` | chainable | https://server-js.com/documentation/reply#headers |
@@ -214,7 +216,7 @@ https://server-js.com/documentation/concepts#authorization
 String form is `'<strategy>:<name>'` (`'cookie:github'`, `'jwt:clerk'`).
 Object form takes `{ providers, strategy, expires, onLogin, getUser,
 toPublicUser, onLogout, redirect }`. `onLogin` receives `profile.email`, which
-some providers never give (`twitter`, `reddit`, `tiktok`...): use
+some providers never give (`reddit`, `tiktok`, `strava`...): use
 `profile.provider` and `profile.id` with those. For email and password, leave out
 `providers` and end your own route with `return login(user.id, { name })`.
 https://server-js.com/documentation/authentication#your-own-login

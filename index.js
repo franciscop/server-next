@@ -140,7 +140,7 @@ ServerError.extend({
   AUTH_ISSUER_UNREACHABLE: {
     status: 502,
     message: "Cannot reach the OIDC issuer at {url}",
-    hint: "The issuer's discovery document could not be fetched. Check the `issuer` URL (it must serve /.well-known/openid-configuration) and that this server has network access to it."
+    hint: "The issuer's discovery document or keys could not be fetched. Check the `issuer` URL (it must serve /.well-known/openid-configuration) and that this server has network access to it."
   },
   AUTH_CROSS_SITE: {
     status: 403,
@@ -538,12 +538,12 @@ function shape(name, kinds) {
 // src/body/bucket.ts
 import { FS } from "bucket";
 var isBucketFile = (value) => Boolean(value) && typeof value.stream === "function" && typeof value.bytes === "function" && typeof value.exists === "function" && typeof value.name === "string";
-function bucket(root) {
+function bucket(root, option = "bucket") {
   if (!root) return;
   if (typeof root === "string") return FS(root);
   if (typeof root.file === "function") return root;
   throw new Error(
-    "Invalid bucket: pass a directory path or a `bucket` instance (with .file())"
+    `\`${option}\` must be a folder path or a bucket, got ${describe(root)}.`
   );
 }
 
@@ -580,6 +580,15 @@ function resolveCache(value) {
     throw new Error(`Invalid \`cache\`: "${value}"`);
   return value.trim() || null;
 }
+var isPersonal = (out, ctx) => Boolean(
+  ctx.user || ctx.headers.authorization || out.headers.has("set-cookie") || toClear(ctx)
+);
+function cacheFor(out, ctx) {
+  const { cache: cache3 } = ctx.options;
+  const value = resolveCache(cache3);
+  if (!value || value === cache3 || !isPersonal(out, ctx)) return value;
+  return value.replace(/^public/, "private");
+}
 function notModified(from) {
   const headers2 = new Headers(from);
   headers2.delete("content-length");
@@ -590,7 +599,7 @@ async function applyCache(out, ctx) {
   if (!automatic && fileTagged.has(out)) out.headers.delete("etag");
   if (ctx.method !== "get" && ctx.method !== "head") return out;
   if (out.status !== 200 && out.status !== 206) return out;
-  setIfAbsent(out.headers, "cache-control", resolveCache(ctx.options.cache));
+  setIfAbsent(out.headers, "cache-control", cacheFor(out, ctx));
   if (out.status === 206) return out;
   const known = ctx.headers["if-none-match"];
   const own = out.headers.get("etag");
@@ -877,6 +886,8 @@ function serialize(body, headers2) {
 
 // src/http/sse.ts
 var PING = 15e3;
+var ENDED = "server-sse-ended";
+var isEnded = (ctx) => ctx.headers["last-event-id"] === ENDED;
 var encoder = new TextEncoder();
 function format(event, data) {
   if (event !== void 0 && /[\r\n]/.test(event)) {
@@ -891,10 +902,6 @@ function format(event, data) {
 `;
 }
 var streams = /* @__PURE__ */ new WeakMap();
-var timeouts = /* @__PURE__ */ new WeakMap();
-function setTimeoutControl(ctx, timeout) {
-  if (timeout) timeouts.set(ctx, timeout);
-}
 function createSse(start, init) {
   let controller;
   let closed = false;
@@ -920,6 +927,12 @@ function createSse(start, init) {
     }
     run2(cleanup);
   };
+  const end = () => {
+    write(`id: ${ENDED}
+
+`);
+    close();
+  };
   const fail = (error) => {
     console.error("[server:error] sse:", error);
     close();
@@ -936,7 +949,7 @@ function createSse(start, init) {
     write(format(event, data));
   });
   try {
-    const result = start(send2);
+    const result = start(send2, end);
     Promise.resolve(result).then((fn) => {
       if (closed) run2(fn ?? void 0);
       else cleanup = fn ?? void 0;
@@ -951,7 +964,6 @@ function createSse(start, init) {
 function wireSse(res, ctx) {
   const close = streams.get(res);
   if (!close) return;
-  timeouts.get(ctx)?.(0);
   if (ctx.signal.aborted) return close();
   ctx.signal.addEventListener("abort", close, { once: true });
 }
@@ -1315,6 +1327,33 @@ function checkUse(args) {
     `.use() takes no path, got "${args[0]}". Write the full path in each route of the router, and put a middleware for only some routes in a router with them.`
   );
 }
+var PARAM = /^:[^()]+(\((string|number|date)\))?\??$/;
+function checkPath(method, path) {
+  const where = `.${method}("${path}")`;
+  if (method === "socket") {
+    if (["open", "message", "close"].includes(path)) return;
+    throw new Error(
+      `${where} never runs. The events are "open", "message" and "close".`
+    );
+  }
+  for (const part of path.split("/")) {
+    if (!part.startsWith(":") || PARAM.test(part)) continue;
+    throw new Error(
+      `Invalid parameter "${part}" in ${where}. Use \`:name\`, \`:name(number)\` or \`:name(date)\`, and a \`params\` schema for the rest.`
+    );
+  }
+}
+function checkUnused(method, options) {
+  if (method === "socket" && (options.rateLimit || options.cache !== void 0)) {
+    const key = options.rateLimit ? "rateLimit" : "cache";
+    throw new Error(`Sockets are not requests, so they take no \`${key}\`.`);
+  }
+  if ((method === "get" || method === "head") && options.body) {
+    throw new Error(
+      `A .${method}() request has no body, so its \`body\` schema cannot run. Use a \`query\` schema for what comes in the URL.`
+    );
+  }
+}
 function checkRoute(where, options, fns) {
   if ("schema" in options) {
     throw new Error(`The \`schema\` option of ${where} is now \`openapi\`.`);
@@ -1427,7 +1466,7 @@ var checkUploads = shape("uploads", {
   maxTotalSize: [isNumber, isString],
   maxFiles: [isNumber],
   minFileSize: [isNumber, isString],
-  fileType: [isArray],
+  fileType: [isString, isArray],
   validate: [isFunction]
 });
 var DEFAULT_FILE_SIZE = "10mb";
@@ -1456,12 +1495,12 @@ function resolveUploads(up) {
       maxTotalSize: maxTotalSize ?? DEFAULT_TOTAL_SIZE,
       maxFiles: maxFiles ?? DEFAULT_FILES,
       minFileSize,
-      fileType: fileType2,
+      fileType: typeof fileType2 === "string" ? [fileType2] : fileType2,
       validate: validate2
     };
   }
   return {
-    bucket: bucket(up),
+    bucket: bucket(up, "uploads"),
     maxFileSize: DEFAULT_FILE_SIZE,
     maxTotalSize: DEFAULT_TOTAL_SIZE,
     maxFiles: DEFAULT_FILES
@@ -1533,9 +1572,8 @@ var Router = class _Router {
     const path = typeof args[0] === "string" ? args.shift() : "*";
     const options = isPlain(args[0]) ? args.shift() : {};
     checkRoute(`.${method}("${path}")`, options, args);
-    if (method === "socket" && options.rateLimit) {
-      throw new Error("Sockets are not requests, so they take no `rateLimit`.");
-    }
+    checkPath(method, path);
+    checkUnused(method, options);
     checkParserConflict(options, this.settings?.parser);
     resolveCache(options.cache);
     if (options.uploads !== void 0) {
@@ -2199,7 +2237,9 @@ function keysOf(issuer, refresh = false) {
   if (!entry || refresh && Date.now() - entry.at > 6e4) {
     const keys = (async () => {
       const discovery = await discover(issuer);
-      const set = await fetch(discovery.jwks_uri).then((r2) => r2.json());
+      const url = discovery.jwks_uri;
+      const set = await fetch(url).then((r2) => r2.ok ? r2.json() : null).catch(() => null);
+      if (!set) throw errors_default.AUTH_ISSUER_UNREACHABLE({ url });
       const out = /* @__PURE__ */ new Map();
       for (const jwk of set.keys ?? []) {
         const algorithm = ALGS[jwk.alg];
@@ -2472,7 +2512,13 @@ function applyCors(res, ctx) {
   }
   res.headers.set("Access-Control-Allow-Origin", origin);
   res.headers.set("Access-Control-Allow-Methods", settings.methods);
-  res.headers.set("Access-Control-Allow-Headers", settings.headers);
+  const asked = ctx.headers["access-control-request-headers"];
+  const reflect = settings.headers === "*" && asked;
+  res.headers.set(
+    "Access-Control-Allow-Headers",
+    reflect ? asked : settings.headers
+  );
+  if (reflect) res.headers.append("Vary", "Access-Control-Request-Headers");
   if (settings.credentials) {
     res.headers.set("Access-Control-Allow-Credentials", "true");
   }
@@ -2618,8 +2664,8 @@ function checkAuthSecret(settings, secrets, production) {
 function config(options, platform) {
   rejectMisplacedOptions(options);
   checkOptions(options);
-  const publicDir = options.public || env.PUBLIC;
-  const auth2 = options.auth || env.AUTH;
+  const publicDir = options.public ?? env.PUBLIC;
+  const auth2 = options.auth ?? env.AUTH;
   const secrets = resolveSecrets(options.secrets);
   const fallback = fallbackSecrets();
   const settings = {
@@ -2633,9 +2679,9 @@ function config(options, platform) {
     // Kept raw, resolved per request in applyCache, so a route can override it
     cache: options.cache,
     rateLimit: options.rateLimit,
-    public: publicDir ? bucket(publicDir) : void 0,
+    public: publicDir ? bucket(publicDir, "public") : void 0,
     uploads: resolveUploads(options.uploads),
-    cors: resolveCors(options.cors || env.CORS),
+    cors: resolveCors(options.cors ?? env.CORS),
     // The env string is validated (and rejected) inside parseAuth
     auth: auth2 ? parseAuth(auth2) : void 0,
     openapi: resolveOpenapi(options.openapi),
@@ -3426,15 +3472,14 @@ async function discardUploads(ctx) {
 async function resolveBody(ctx, mode = "auto", max = resolveMax(void 0)) {
   const stream = bodies.get(ctx);
   if (!stream) return void 0;
+  if (mode === "stream") return stream;
   const contentType = String(ctx.headers["content-type"] || "");
   const isMultipart = bodyKind(contentType) === "multipart";
   const declared = Number(ctx.headers["content-length"]);
   const trustDeclared = !isMultipart && !ctx.options.uploads;
   if (max !== INF && trustDeclared && declared > max) throw tooLarge(max);
-  if (mode === "stream") return stream;
   if (mode === "raw") {
-    const raw = Buffer.from(await new Response(stream).arrayBuffer());
-    if (raw.length > max) throw tooLarge(max);
+    const raw = await toBuffer(stream, max);
     if (!raw.length) return void 0;
     if (!ctx.headers["content-length"]) {
       ctx.headers["content-length"] = String(raw.length);
@@ -3571,8 +3616,7 @@ function createContext(app, {
   url: rawUrl,
   signal,
   remoteAddress,
-  body,
-  timeout
+  body
 }) {
   const init = performance.now();
   const method = rawMethod?.toLowerCase() || "get";
@@ -3603,7 +3647,6 @@ function createContext(app, {
     ip: clientIp(headers2, { remoteAddress, trustProxy, platformHeader })
   };
   setBody(ctx, body);
-  setTimeoutControl(ctx, timeout);
   return ctx;
 }
 
@@ -3769,7 +3812,10 @@ async function handleRequest(app, reqInfo) {
   if (ctx.options.onResponse) {
     try {
       const replaced = await ctx.options.onResponse(res, ctx);
-      if (replaced) res = replaced;
+      if (replaced instanceof Response) res = replaced;
+      else if (replaced != null) {
+        console.error("[server:error] onResponse did not return a Response");
+      }
     } catch (error) {
       res = await finalize(await runOnError(error, ctx), ctx);
     }
@@ -3815,6 +3861,7 @@ async function getResponse(app, ctx) {
       throw errors_default.METHOD_NOT_ALLOWED({ method: ctx.method });
     }
     checkCsrf(ctx);
+    if (isEnded(ctx)) return new Response(null, { status: 204 });
     const routes = ctx.method === "head" ? [...app.handlers.head, ...app.handlers.get] : app.handlers[ctx.method];
     let route;
     for (const candidate of routes) {
@@ -3881,6 +3928,16 @@ async function runOnError(error, ctx) {
 }
 
 // src/context/writeResponse.ts
+var drained = (response) => new Promise((resolve) => {
+  if (response.destroyed) return resolve();
+  const done3 = () => {
+    response.off("drain", done3);
+    response.off("close", done3);
+    resolve();
+  };
+  response.on("drain", done3);
+  response.on("close", done3);
+});
 async function writeResponse(out, response) {
   if (response.destroyed || response.writableEnded) {
     out.body?.cancel().catch(() => {
@@ -3896,7 +3953,7 @@ async function writeResponse(out, response) {
       while (true) {
         const { value, done: done3 } = await reader.read();
         if (done3) break;
-        response.write(value);
+        if (!response.write(value)) await drained(response);
       }
     } else {
       response.write(out.body || "");
@@ -3957,10 +4014,23 @@ var NodeWebSocket = class {
     this.readyState = 1;
   }
   send(data) {
-    if (this.closed) return;
+    if (this.readyState !== 1) return;
     const isString2 = typeof data === "string";
     const payload = isString2 ? Buffer.from(data) : Buffer.from(data);
-    this.socket.write(encodeFrame(payload, isString2 ? TEXT : BINARY));
+    this.write(payload, isString2 ? TEXT : BINARY);
+  }
+  // What a client has not read waits in memory, so one that stops reading is
+  // disconnected. Its `close` runs later, not while someone is broadcasting.
+  write(payload, opcode) {
+    if (this.socket.writableLength > MAX_MESSAGE) {
+      this.readyState = 2;
+      console.warn(
+        "[server:socket] Disconnected a client that is not reading its messages"
+      );
+      this.socket.destroy();
+      return;
+    }
+    this.socket.write(encodeFrame(payload, opcode));
   }
   close(code = 1e3, reason = "") {
     if (this.closed) return;
@@ -4030,7 +4100,7 @@ var NodeWebSocket = class {
       return;
     }
     if (opcode === PING2) {
-      if (!this.closed) this.socket.write(encodeFrame(payload, PONG));
+      if (this.readyState === 1) this.write(payload, PONG);
       return;
     }
     if (opcode === PONG) return;
@@ -4135,6 +4205,7 @@ var Fetchable = async (app, request, env2) => {
   if (env2 && app.platform.provider === "cloudflare") {
     Object.assign(globalThis.env, env2);
   }
+  env2?.timeout?.(request, 255);
   try {
     const reqInfo = {
       method: request.method,
@@ -4143,8 +4214,7 @@ var Fetchable = async (app, request, env2) => {
       signal: request.signal,
       // Bun passes its server here, which is where the socket IP comes from
       remoteAddress: env2?.requestIP?.(request)?.address || "",
-      body: request.body,
-      timeout: env2?.timeout ? (seconds2) => env2.timeout(request, seconds2) : void 0
+      body: request.body
     };
     return await handleRequest(app, reqInfo);
   } catch (error) {
@@ -4280,6 +4350,8 @@ var Server = class extends Router {
   sockets;
   websocket;
   port;
+  // Read by Bun, which refuses bodies over 128mb before our own limits run
+  maxRequestBodySize = Number.MAX_SAFE_INTEGER;
   constructor(options = {}) {
     super();
     this.platform = getMachine();

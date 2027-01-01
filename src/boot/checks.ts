@@ -86,6 +86,43 @@ export function checkUse(args: unknown[]): void {
   );
 }
 
+// What follows `:name`: nothing, or a type we can cast to
+const PARAM = /^:[^()]+(\((string|number|date)\))?\??$/;
+
+export function checkPath(method: string, path: string): void {
+  const where = `.${method}("${path}")`;
+  if (method === "socket") {
+    if (["open", "message", "close"].includes(path)) return;
+    throw new Error(
+      `${where} never runs. The events are "open", "message" and "close".`,
+    );
+  }
+  for (const part of path.split("/")) {
+    if (!part.startsWith(":") || PARAM.test(part)) continue;
+    throw new Error(
+      `Invalid parameter "${part}" in ${where}. Use \`:name\`, ` +
+        "`:name(number)` or `:name(date)`, and a `params` schema for the rest.",
+    );
+  }
+}
+
+// Options that are valid somewhere, but that this method never reads
+export function checkUnused(method: string, options: RouteOptions): void {
+  if (
+    method === "socket" &&
+    (options.rateLimit || options.cache !== undefined)
+  ) {
+    const key = options.rateLimit ? "rateLimit" : "cache";
+    throw new Error(`Sockets are not requests, so they take no \`${key}\`.`);
+  }
+  if ((method === "get" || method === "head") && options.body) {
+    throw new Error(
+      `A .${method}() request has no body, so its \`body\` schema cannot run. ` +
+        "Use a `query` schema for what comes in the URL.",
+    );
+  }
+}
+
 export function checkRoute(
   where: string,
   options: RouteOptions,

@@ -34,6 +34,9 @@ export class Server<C extends ContextTypes = {}> extends Router<C> {
 
   port?: number;
 
+  // Read by Bun, which refuses bodies over 128mb before our own limits run
+  maxRequestBodySize = Number.MAX_SAFE_INTEGER;
+
   constructor(options: Options = {}) {
     super();
 

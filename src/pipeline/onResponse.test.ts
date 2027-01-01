@@ -101,4 +101,24 @@ describe("onResponse", () => {
     expect(res.headers.get("x-async")).toBe("yes");
     expect(await res.text()).toBe("body");
   });
+
+  it("keeps the response when it returns something else", async () => {
+    const logged: string[] = [];
+    const realError = console.error;
+    console.error = (...args: any[]) => logged.push(args.join(" "));
+    try {
+      for (const value of [{ error: "x" }, 500, "hi", true]) {
+        const api = server({ onResponse: () => value as any })
+          .get("/", () => "original")
+          .test();
+        const res = await api.get("/");
+        expect(res.status).toBe(200);
+        expect(await res.text()).toBe("original");
+      }
+      expect(logged.length).toBe(4);
+      expect(logged[0]).toContain("onResponse did not return a Response");
+    } finally {
+      console.error = realError;
+    }
+  });
 });

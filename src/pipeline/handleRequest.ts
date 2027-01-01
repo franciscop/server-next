@@ -9,6 +9,7 @@ import { defaultOnError } from "../errors/render";
 import { checkCsrf } from "../http/csrf";
 import { checkRateLimit } from "../http/rateLimit";
 import { checkTraversal } from "../http/security";
+import { isEnded } from "../http/sse";
 import assets from "../middle/assets";
 import define from "../util/define";
 import parseResponse, { finalize } from "./parseResponse";
@@ -32,7 +33,10 @@ export default async function handleRequest(
   if (ctx.options.onResponse) {
     try {
       const replaced = await ctx.options.onResponse(res, ctx);
-      if (replaced) res = replaced; // a returned Response replaces; nothing keeps it
+      if (replaced instanceof Response) res = replaced;
+      else if (replaced != null) {
+        console.error("[server:error] onResponse did not return a Response");
+      }
     } catch (error) {
       // It runs after finalize, so its own failure is answered here and the
       // error response is finalized in its place
@@ -101,6 +105,9 @@ async function getResponse(app: Server, ctx: Context): Promise<Response> {
 
     // Before anything else, so a refused request costs nothing
     checkCsrf(ctx);
+
+    // An `EventSource` coming back after its stream was ended on purpose
+    if (isEnded(ctx)) return new Response(null, { status: 204 });
 
     // HEAD is GET without the body (RFC 9110 requires supporting both): an
     // explicit .head() route wins, then GET routes answer with the body

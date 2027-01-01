@@ -122,7 +122,16 @@ export function applyCors(res: Response, ctx: Context): void {
 
   res.headers.set("Access-Control-Allow-Origin", origin);
   res.headers.set("Access-Control-Allow-Methods", settings.methods);
-  res.headers.set("Access-Control-Allow-Headers", settings.headers);
+
+  // A "*" leaves out `Authorization`, so the headers asked for are sent back
+  const asked = ctx.headers["access-control-request-headers"] as string;
+  const reflect = settings.headers === "*" && asked;
+  res.headers.set(
+    "Access-Control-Allow-Headers",
+    reflect ? asked : settings.headers,
+  );
+  if (reflect) res.headers.append("Vary", "Access-Control-Request-Headers");
+
   if (settings.credentials) {
     res.headers.set("Access-Control-Allow-Credentials", "true");
   }

@@ -1,6 +1,19 @@
 import type { ServerResponse } from "node:http";
 import parseHeaders from "../http/parseHeaders";
 
+// Until the client has read enough to send it more, or has left
+const drained = (response: ServerResponse): Promise<void> =>
+  new Promise((resolve) => {
+    if (response.destroyed) return resolve();
+    const done = () => {
+      response.off("drain", done);
+      response.off("close", done);
+      resolve();
+    };
+    response.on("drain", done);
+    response.on("close", done);
+  });
+
 // The mirror of toWeb: pump a fetch Response into Node's ServerResponse.
 export default async function writeResponse(
   out: Response,
@@ -23,7 +36,8 @@ export default async function writeResponse(
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
-        response.write(value);
+        // Reading on would keep in memory what a slow client has not received
+        if (!response.write(value)) await drained(response);
       }
     } else {
       response.write(out.body || "");

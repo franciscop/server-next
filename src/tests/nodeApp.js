@@ -41,11 +41,22 @@ const getSession = async ({ headers }) => {
   return null;
 };
 
+const MB = 1024 ** 2;
+let pulled = 0;
+
 const app = server({ port, auth: { handler: echo, api: { getSession } } })
   .get("/redirect", () => Response.redirect("https://example.com/"))
   .get("/proxy/:type", (ctx) =>
     fetch(`http://localhost:${upstreamPort}/${ctx.url.params.type}`),
   )
+  .get("/big", () => {
+    const pull = (controller) => {
+      if (pulled === 64) return controller.close();
+      pulled++;
+      controller.enqueue(Buffer.alloc(MB));
+    };
+    return new Response(new ReadableStream({ pull }));
+  })
   .socket("message", (ctx) => JSON.parse(ctx.body));
 
 const url = `http://localhost:${port}`;
@@ -101,6 +112,36 @@ out.resetEarly = await leave("resetAndDestroy", 40);
 out.endEarly = await leave("end", 40);
 out.resetLate = await leave("resetAndDestroy", 200);
 out.endLate = await leave("end", 200);
+
+// Reads nothing for a while, and then everything
+const slow = net.connect(port, "localhost").on("error", () => {});
+slow.write("GET /big HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+await wait(300);
+out.pulledEarly = pulled;
+let received = 0;
+slow.on("data", (data) => (received += data.length));
+await new Promise((done) => slow.on("end", done));
+out.receivedAll = pulled === 64 && received > 64 * MB;
+
+// Leaves without reading
+pulled = 0;
+const gone = net.connect(port, "localhost").on("error", () => {});
+gone.write("GET /big HTTP/1.1\r\nHost: x\r\n\r\n");
+await wait(200);
+gone.destroy();
+await wait(200);
+out.pulledGone = pulled;
+
+const stuck = net.connect(port, "localhost").on("error", () => {});
+stuck.write(
+  "GET / HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n" +
+    "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+);
+await wait(100);
+const [ws] = app.sockets;
+for (let i = 0; i < 64; i++) ws.send(Buffer.alloc(MB));
+await wait(100);
+out.stuck = { state: ws.readyState, sockets: app.sockets.length };
 
 console.log(JSON.stringify(out));
 process.exit();

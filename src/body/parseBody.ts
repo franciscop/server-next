@@ -28,7 +28,10 @@ function toStream(input: Input): ReadableStream {
 // throwing a 413: this is the choke point where non-file bytes enter the heap.
 // File paths pass no max, since files are governed by the `uploads` limits,
 // not the body limit.
-async function toBuffer(input: Input, max: number = INF): Promise<Buffer> {
+export async function toBuffer(
+  input: Input,
+  max: number = INF,
+): Promise<Buffer> {
   if (!(input instanceof ReadableStream)) {
     if (input.length > max) throw tooLarge(max);
     return input;

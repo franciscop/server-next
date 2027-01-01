@@ -1,3 +1,4 @@
+import { spyOn } from "bun:test";
 import { NodeWebSocket, encodeFrame } from "./wsNode";
 
 // These tests exercise the RFC 6455 frame codec directly through NodeWebSocket
@@ -168,6 +169,27 @@ describe("wsNode frame codec", () => {
     expect(messages.length).toBe(0);
     const close = decodeServerFrame(sock.writes[0]);
     expect(close.payload.readUInt16BE(0)).toBe(1009);
+  });
+
+  it("disconnects a client that is not reading", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const { sock, ws, closed } = make() as any;
+    let destroyed = 0;
+    sock.destroy = () => destroyed++;
+    sock.writableLength = 16 * 1024 ** 2;
+    ws.send("fits");
+    expect(sock.writes.length).toBe(1);
+
+    sock.writableLength++;
+    ws.send("too much");
+    ws.send("ignored");
+    ws.receive(clientFrame("", 0x9));
+    expect(sock.writes.length).toBe(1);
+    expect(destroyed).toBe(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    // Only once the connection is gone, to not change a list being looped
+    expect(closed).toBe(0);
+    warn.mockRestore();
   });
 
   it("does not keep empty fragments", () => {

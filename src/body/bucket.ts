@@ -1,4 +1,5 @@
 import { FS } from "bucket";
+import { describe } from "../boot/shape";
 
 // Subset of the `bucket` library's FileInfo: file metadata used to build cheap
 // cache validators (ETag / Last-Modified) without reading the bytes. `info()`
@@ -72,11 +73,14 @@ export const isBucketFile = (value: any): value is BucketFile =>
 //
 // FS is the provider a path resolves to; the others are only reachable through
 // a bucket instance the app built itself.
-export default function bucket(root?: string | Bucket): Bucket | undefined {
+export default function bucket(
+  root?: string | Bucket,
+  option = "bucket",
+): Bucket | undefined {
   if (!root) return;
   if (typeof root === "string") return FS(root) as Bucket;
   if (typeof (root as Bucket).file === "function") return root as Bucket;
   throw new Error(
-    "Invalid bucket: pass a directory path or a `bucket` instance (with .file())",
+    `\`${option}\` must be a folder path or a bucket, got ${describe(root)}.`,
   );
 }

@@ -2,7 +2,7 @@ import type { BucketFile, Parser, Context } from "../types";
 import { INF, resolveMax, tooLarge } from "./bodyLimit";
 import bodyKind from "./bodyKind";
 import { discard } from "./bodyParts";
-import parseBody from "./parseBody";
+import parseBody, { toBuffer } from "./parseBody";
 
 // The request body as an unread web stream, attached by each runtime adapter
 // and consumed once by resolveBody. Kept off the public Context type via a
@@ -42,6 +42,7 @@ export async function resolveBody(
 ): Promise<any> {
   const stream = bodies.get(ctx);
   if (!stream) return undefined;
+  if (mode === "stream") return stream;
 
   // Fast-fail on a declared-too-large body before reading it, but only when
   // Content-Length reflects the bytes we'll actually buffer. Multipart bodies
@@ -54,11 +55,8 @@ export async function resolveBody(
   const trustDeclared = !isMultipart && !ctx.options.uploads;
   if (max !== INF && trustDeclared && declared > max) throw tooLarge(max);
 
-  if (mode === "stream") return stream;
-
   if (mode === "raw") {
-    const raw = Buffer.from(await new Response(stream).arrayBuffer());
-    if (raw.length > max) throw tooLarge(max);
+    const raw = await toBuffer(stream, max);
     if (!raw.length) return undefined;
     // Reflect the real received size when the client didn't send Content-Length
     // (e.g. chunked uploads), so ctx.headers is accurate.

@@ -122,8 +122,9 @@ type LimitOptions = {
   minFileSize?: number | string;
   fileType?: string[];
 };
-export type UploadOptions = LimitOptions & {
+export type UploadOptions = Omit<LimitOptions, "fileType"> & {
   bucket: string | Bucket;
+  fileType?: string | string[];
   validate?: UploadValidate;
 };
 export type UploadedFile = {
@@ -284,6 +285,7 @@ export type SseSend = {
 };
 export type SseStart = (
   send: SseSend,
+  close: () => void,
 ) => void | (() => unknown) | Promise<void | (() => unknown)>;
 type CookieOptions = string | string[] | Cookie | Cookie[] | null;
 type SendBody =
@@ -463,10 +465,10 @@ type OnResponse = (
 export type Options<A = AuthOption> = {
   port?: number;
   secrets?: string | string[];
-  public?: string | Bucket;
+  public?: string | Bucket | false;
   uploads?: string | Bucket | UploadOptions | false;
   cors?: CorsOptions;
-  auth?: A;
+  auth?: A | false;
   openapi?:
     | boolean
     | string
@@ -603,11 +605,6 @@ declare class Router<C extends ContextTypes = {}> {
   handlers: Record<Method, Route[]>;
   handle(method: Method, ...args: any[]): this;
   socket<Path extends string>(path: Path, ...middleware: Mids<C, Path>): this;
-  socket(...middleware: Fn<C>[]): this;
-  socket<RO extends Exact<RO>>(
-    options: RO,
-    ...middleware: Fn<RouteCtx<C, RO, Record<string, string>>>[]
-  ): this;
   socket<Path extends string, RO extends Exact<RO>>(
     path: Path,
     options: RO,
@@ -708,6 +705,7 @@ export declare class Server<C extends ContextTypes = {}> extends Router<C> {
   sockets: WebSocket[];
   websocket: any;
   port?: number;
+  maxRequestBodySize: number;
   constructor(options?: Options);
   fetch: (req: Request, env?: BunEnv) => Promise<Response>;
   test: () => {
