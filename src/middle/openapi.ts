@@ -1,4 +1,18 @@
+import { UploadedFile } from "../body/upload";
 import type { Context } from "../types";
+
+// An upload is sent as a file, but returned as its JSON description
+const FILE = { type: "string", format: "binary" };
+const FILE_INFO = {
+  type: "object",
+  properties: {
+    name: { type: "string" },
+    path: { type: "string" },
+    type: { type: "string" },
+    size: { type: "number" },
+  },
+  required: ["name", "path", "type", "size"],
+};
 
 const getConfig = (options: any = {}): any => {
   const config = { ...options };
@@ -26,25 +40,49 @@ const clean = (schema: any) => {
 // the app built the schema with. Valibot needs its `@valibot/to-json-schema`
 // companion installed. Anything else (or a schema the vendor can't express)
 // is simply omitted from the spec rather than guessed at.
-async function toJsonSchema(schema: any): Promise<any> {
+// No library can express a class, so each gets told what an `UploadedFile` is.
+async function toJsonSchema(schema: any, file: any = FILE): Promise<any> {
   try {
     if (typeof schema?.toJsonSchema === "function") {
-      return clean(schema.toJsonSchema());
+      const fallback = (one: any) => {
+        if (one.proto === UploadedFile) return file;
+        throw new Error(`No JSON Schema for "${one.code}"`);
+      };
+      return clean(schema.toJsonSchema({ fallback }));
     }
     const vendor = schema?.["~standard"]?.vendor;
     if (vendor === "zod") {
       const mod: any = await import("zod");
-      return clean((mod.toJSONSchema ?? mod.z.toJSONSchema)(schema));
+      const convert = mod.toJSONSchema ?? mod.z.toJSONSchema;
+      let found = false;
+      const override = ({ zodSchema, jsonSchema }: any) => {
+        if (zodSchema._zod.bag?.Class !== UploadedFile) return;
+        found = true;
+        Object.assign(jsonSchema, file);
+      };
+      const result = convert(schema, { unrepresentable: "any", override });
+      return clean(found ? result : convert(schema));
     }
     if (vendor === "valibot") {
       const mod: any = await import("@valibot/to-json-schema");
-      return clean(mod.toJsonSchema(schema));
+      const overrideSchema = ({ valibotSchema: one }: any) =>
+        one.type === "instance" && one.class === UploadedFile
+          ? file
+          : undefined;
+      return clean(mod.toJsonSchema(schema, { overrideSchema }));
     }
   } catch {
     // an unconvertible schema is left out of the spec
   }
   return undefined;
 }
+
+// A file alone is the whole body, and next to other fields it needs a form
+const bodyType = (schema: any): string => {
+  if (schema.format === "binary") return "application/octet-stream";
+  const hasFile = JSON.stringify(schema).includes('"format":"binary"');
+  return hasFile ? "multipart/form-data" : "application/json";
+};
 
 // Read once, on the first spec request, not at import time: the module loads
 // with the framework whether or not openapi is enabled, and `fs` is imported
@@ -86,12 +124,11 @@ const generateOpenApiPaths = async (
         paths[normalizedPath] = {};
       }
 
-      let requestBody:
-        { content: { "application/json": { schema: any } } } | undefined;
+      let requestBody: { content: Record<string, { schema: any }> } | undefined;
       if (meta?.body) {
         const schema = await toJsonSchema(meta.body);
         if (schema) {
-          requestBody = { content: { "application/json": { schema } } };
+          requestBody = { content: { [bodyType(schema)]: { schema } } };
         }
       }
 
@@ -104,7 +141,7 @@ const generateOpenApiPaths = async (
           }
         | undefined;
       if (meta?.response) {
-        const schema = await toJsonSchema(meta.response);
+        const schema = await toJsonSchema(meta.response, FILE_INFO);
         if (schema) {
           responses = {
             200: {

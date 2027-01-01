@@ -19,8 +19,10 @@ export default server()
 Run it and open [http://localhost:3000](http://localhost:3000):
 
 ```bash
-node index.js   # or: bun index.js
+NODE_ENV=development node index.js   # or: NODE_ENV=development bun index.js
 ```
+
+`NODE_ENV=development` shows the details of any error, so use it only on your computer.
 
 ## 2. List and create
 
@@ -98,4 +100,4 @@ it('creates and reads a note', async () => {
 
 - Persist notes in a [polystore](https://polystore.dev/) store (Redis, the filesystem, and more) instead of a `Map`.
 - Add [authentication](/documentation/authentication) so each user only sees their own notes.
-- Accept file attachments with [uploads](/documentation#file-handling).
+- Accept file attachments with [uploads](/documentation/options#optionsuploads).

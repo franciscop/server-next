@@ -17,7 +17,8 @@ server<{ user: User }>()
   })
   .socket("message", async (ctx) => {
     const body: string | Buffer = ctx.body;
-    for (const socket of ctx.sockets) socket.send(String(body));
+    for (const socket of ctx.sockets) socket.send(ctx.body);
+    return body;
   });
 
 // A detached handler, with and without the user it needs

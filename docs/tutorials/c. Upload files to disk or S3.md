@@ -36,6 +36,8 @@ export default server({
 
 A file that is too big or of another type is refused, and the handler never runs.
 
+To also refuse a request without the file, add [a schema](/documentation/options#files-in-a-schema).
+
 ## 3. Serve it back
 
 Build the bucket yourself and pass it as `uploads`, so your routes can read from it too. Return a stored file and it streams back with the right `Content-Type`. Add your own checks before it, like who is asking:
@@ -52,10 +54,10 @@ export default server({ uploads })
   });
 ```
 
-A missing file returns `404` for you. See [Serving stored files](/documentation#serving-stored-files) for signed URLs and cloud buckets.
+A missing file returns `404` for you. See [Serving stored files](/documentation/options#serving-stored-files) for signed URLs and cloud buckets.
 
 ## Next steps
 
-- Store files in an S3-compatible [bucket](/documentation#file-handling) for production.
+- Store files in an S3-compatible [bucket](/documentation/options#storage) for production.
 - Accept several files by repeating the field name: `ctx.body.photos` becomes an array.
-- Give each kind of file its own destination and limits with [per-route `uploads`](/documentation#per-route-destinations), like `.post('/video', { uploads: videos }, ...)`.
+- Give each kind of file its own destination and limits with [per-route `uploads`](/documentation/options#per-route-destinations), like `.post('/video', { uploads: videos }, ...)`.

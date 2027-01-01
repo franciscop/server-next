@@ -51,7 +51,7 @@ curl -H "Authorization: Bearer a-long-random-string" localhost:3000/data
 
 ## 3. Files behind the key
 
-Uploaded files are stored while the request is being read, before any middleware runs. To refuse them earlier, check the key in [`uploads.validate`](/documentation/options#optionsuploads) too:
+Uploaded files are stored while the request is being read, before any middleware runs. To refuse them earlier, check the key in [`uploads.validate`](/documentation/options#who-can-upload) too:
 
 ```js
 export default server({

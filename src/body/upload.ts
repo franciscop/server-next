@@ -37,14 +37,27 @@ const checkUploads = shape<UploadOptions>("uploads", {
   validate: [isFunction],
 });
 
-export type UploadedFile = {
+// A class, so a schema can tell a stored file from a JSON that looks like one
+export class UploadedFile {
   // The filename the client sent
   name: string;
   // Where it's stored: its key within the bucket, to read or serve it later
   path: string;
   type: string;
   size: number;
-};
+
+  constructor(file: {
+    name: string;
+    path: string;
+    type: string;
+    size: number;
+  }) {
+    this.name = file.name;
+    this.path = file.path;
+    this.type = file.type;
+    this.size = file.size;
+  }
+}
 
 // Uploads are bounded by default: a request that stores files should not be
 // able to store an unbounded number of bytes just because nobody set a limit.

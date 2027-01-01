@@ -1,61 +1,41 @@
 # Github OAuth scopes and access tokens
 
-Signing in answers "who is this". A **scope** asks for something more: permission to act on their behalf afterwards, reading their repositories, listing their gists, opening a pull request.
-
-The thing that carries that permission is the **access token**, handed over once when the login completes. If you do not keep it, the grant is wasted: the person approved a consent screen and you have nothing to spend it with.
+Use GitHub's API on behalf of the people who sign in, for example to list their private repositories. It builds on [Sign in with GitHub](/tutorials/b-sign-in-with-github-using-oauth), which explains the `onLogin` and `getUser` callbacks.
 
 ## 1. Ask for the scope
 
 ```js
 import server from "server";
-
-const SCOPES = ['repo', 'read:user'];
+import db from "./db.js";
 
 const auth = {
-  providers: { github: { scopes: SCOPES } },
-  // Record whoever signed in, and return the id the cookie will carry
-  onLogin: (profile) => db.users.upsert({ email: profile.email, name: profile.name }).id,
-  // Turn that id back into the person, on every request
+  providers: { github: { scopes: ['repo', 'read:user'] } },
+  onLogin: (profile) => {
+    const user = db.users.upsertByEmail(profile);
+    db.tokens.save(user.id, encrypt(profile.accessToken));
+    return user.id;
+  },
   getUser: (id) => db.users.find(id),
 };
-
-export default server({ auth });
 ```
 
 ```sh
+NODE_ENV=development  # only on your computer
 SECRETS=a-long-random-string
 GITHUB_CLIENT_ID=...
 GITHUB_CLIENT_SECRET=...
 ```
 
-This assumes a `users` table of your own, and a place to keep tokens: somewhere keyed by user id, holding the token and the scopes you asked for. Keeping those in their own table rather than a column on `users` is worth doing, so that an ordinary query for a person never drags a live credential along with it. [Google login persisted in SQLite](/tutorials/h-google-login-persisted-in-sqlite) covers the two callbacks on their own if they are new to you.
+Ask only for the scopes that you need, since people see them before accepting. Each provider has its own.
 
-Scopes are configured per provider because they only mean anything to that provider: `repo` is a GitHub concept, and Google would not know what to do with it.
+## 2. Keep the token safe
 
-Ask for the narrowest set that works. People read the consent screen, and "wants to read and write all your repositories" costs you signups that "wants to read your profile" would not. You can always start narrow and request more later, which sends them through the flow again with the wider list.
+The access token only arrives at login, so store it there, and replace it each time. It gives access to someone else's account:
 
-## 2. Store the token
+- **Encrypt it.** `encrypt()` and `decrypt()` are yours, for example with AES-256-GCM and a key that is not in the database.
+- **Keep it out of `ctx.user`**, in a table of its own. With the `cookie` and `jwt` strategies `ctx.user` is sent to the browser.
 
-It arrives on the profile, once, at login. Nothing keeps it for you:
-
-```js
-  onLogin: (profile) => {
-    const user = db.users.upsert({ email: profile.email, name: profile.name });
-    db.tokens.save(user.id, {
-      accessToken: encrypt(profile.accessToken),
-      scopes: SCOPES,
-    });
-    return user.id;
-  },
-```
-
-Overwrite it on every sign-in rather than only creating it once: the old token may have been revoked, and the new one reflects whatever they approved this time.
-
-**Encrypt it at rest.** This is a live credential for somebody else's GitHub account, with whatever powers the scopes granted. A leaked database dump containing plaintext access tokens is materially worse than one containing password hashes, because these need no cracking. `encrypt` and `decrypt` are yours: use your platform's KMS, or AES-256-GCM with a key kept outside the database.
-
-Some providers also return `profile.refreshToken`, for when the access token is short-lived. Store it the same way, and treat it as more sensitive still, since it mints new access tokens.
-
-**Do not put the token on `ctx.user`.** Under the `cookie` and `jwt` strategies, whatever `ctx.user` holds is signed into the credential the client keeps, and a client can read its own credential. A token there is a token shipped to the browser on every request. Keep it in a table and read it only in the handlers that call the API.
+Some providers also give a `profile.refreshToken`, to get a new access token when it expires. Store it in the same way.
 
 ## 3. Call the API
 
@@ -64,45 +44,24 @@ export default server({ auth })
   .get('/repos', (ctx) => {
     if (!ctx.user) return 401;
 
-    const stored = db.tokens.find(ctx.user.id);
-    if (!stored) return 403;
+    const token = db.tokens.find(ctx.user.id);
+    if (!token) return 403;
 
     return fetch('https://api.github.com/user/repos', {
-      headers: {
-        authorization: `Bearer ${decrypt(stored.accessToken)}`,
-        accept: 'application/vnd.github+json',
-      },
+      headers: { authorization: `Bearer ${decrypt(token)}` },
     });
   });
 ```
 
-Returning the `fetch` promise streams GitHub's response straight through to your client without buffering it.
+Returning the `fetch()` sends GitHub's response to your client.
 
-The `403` covers a real case rather than being defensive: somebody who signed in before you added the scope has an account but no stored token. They need to go through the login again to grant it, and a clear error is what lets your frontend tell them so.
+The `403` is for people who signed in before you added the scope. People can also accept fewer scopes than you asked for, and then GitHub refuses the request. In both cases, send them to the login again.
 
-## 4. When they grant less than you asked
+## 4. Other data from GitHub
 
-A consent screen is a negotiation. GitHub lets people approve fewer scopes than you requested, and other providers do the same.
-
-The profile carries the access token, not the scopes it came with, so what you stored is what you asked for. Let the provider settle the difference: a call that needs `repo` and comes back `403` means the grant was narrower, and the fix is another trip through the login.
-
-Hiding a button someone cannot use is a better experience than letting them press it, so keep the failure visible in your UI rather than silently swallowing it.
-
-## 5. Provider-specific fields
-
-The normalised profile carries what every provider has: `id`, `email`, `name`, `avatar`. Everything else that provider returned is in `profile.raw`, exactly as it arrived:
-
-```js
-  onLogin: (profile) => {
-    const company = profile.raw.company;     // GitHub's own field
-    const plan = profile.raw.plan?.name;
-    // ...
-  },
-```
-
-That is the escape hatch which keeps the normalised profile small: it does not need a field for every quirk of 63 providers, because the original is always there.
+`profile.raw` has everything that GitHub returned, like `profile.raw.company`. Read it in `onLogin` as well, and store what you need.
 
 ## Next steps
 
-- [The profile](/documentation/authentication#the-profile): every field, and where `raw` comes from.
-- [Revocable sessions in Postgres](/tutorials/j-revocable-sessions-in-postgres): ending a login you no longer trust.
+- [The profile](/documentation/authentication#the-profile): every field that `onLogin` receives.
+- [Revocable sessions in Postgres](/tutorials/j-revocable-sessions-in-postgres): let people sign out of their other devices.

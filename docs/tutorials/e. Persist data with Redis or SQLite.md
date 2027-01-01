@@ -66,6 +66,7 @@ export default server({
 ```
 
 ```sh
+NODE_ENV=development  # only on your computer
 SECRETS=a-long-random-string
 GITHUB_CLIENT_ID=...
 GITHUB_CLIENT_SECRET=...

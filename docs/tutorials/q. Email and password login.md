@@ -45,7 +45,7 @@ export default server({
 })
 ```
 
-Set the `SECRETS` environment variable to a long random value: it signs the cookie, and the server does not start in production without it.
+Set the `SECRETS` environment variable to a long random value: it signs the cookie, and the server does not start in production without it. On your computer, set `NODE_ENV=development` as well, so the cookie works without HTTPS.
 
 ## 3. Sign up
 

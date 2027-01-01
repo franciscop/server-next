@@ -31,6 +31,9 @@ type ParsedBody<P> = [P] extends ["raw"]
     ? { body: ReadableStream | undefined }
     : {};
 
+// `send()` refuses a plain `Buffer`, since it could be over shared memory
+type SocketBody = string | Buffer<ArrayBuffer>;
+
 // One route's ctx: the app generic's session/user plus the route's own params
 // and schemas (a `params` schema overrides the path-derived params)
 type RouteCtx<C extends ContextTypes, RO extends Options, Params> = Omit<
@@ -133,7 +136,7 @@ export class Router<C extends ContextTypes = {}> {
 
   socket(
     event: "message",
-    ...fns: ((ctx: SocketContext<C> & { body: string | Buffer }) => unknown)[]
+    ...fns: ((ctx: SocketContext<C> & { body: SocketBody }) => unknown)[]
   ): this;
   socket(
     event: "open" | "close",

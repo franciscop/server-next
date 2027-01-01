@@ -1547,6 +1547,20 @@ var checkUploads = shape("uploads", {
   fileType: [isString, isArray],
   validate: [isFunction]
 });
+var UploadedFile = class {
+  // The filename the client sent
+  name;
+  // Where it's stored: its key within the bucket, to read or serve it later
+  path;
+  type;
+  size;
+  constructor(file2) {
+    this.name = file2.name;
+    this.path = file2.path;
+    this.type = file2.type;
+    this.size = file2.size;
+  }
+};
 var DEFAULT_FILE_SIZE = "10mb";
 var DEFAULT_TOTAL_SIZE = "100mb";
 var DEFAULT_FILES = 100;
@@ -2901,6 +2915,17 @@ async function assets(ctx) {
 }
 
 // src/middle/openapi.ts
+var FILE = { type: "string", format: "binary" };
+var FILE_INFO = {
+  type: "object",
+  properties: {
+    name: { type: "string" },
+    path: { type: "string" },
+    type: { type: "string" },
+    size: { type: "number" }
+  },
+  required: ["name", "path", "type", "size"]
+};
 var getConfig = (options = {}) => {
   const config2 = { ...options };
   if (config2.tags) {
@@ -2918,24 +2943,42 @@ var clean = (schema) => {
   const { $schema: _, ...rest } = schema;
   return rest;
 };
-async function toJsonSchema(schema) {
+async function toJsonSchema(schema, file2 = FILE) {
   try {
     if (typeof schema?.toJsonSchema === "function") {
-      return clean(schema.toJsonSchema());
+      const fallback = (one) => {
+        if (one.proto === UploadedFile) return file2;
+        throw new Error(`No JSON Schema for "${one.code}"`);
+      };
+      return clean(schema.toJsonSchema({ fallback }));
     }
     const vendor = schema?.["~standard"]?.vendor;
     if (vendor === "zod") {
       const mod = await import("zod");
-      return clean((mod.toJSONSchema ?? mod.z.toJSONSchema)(schema));
+      const convert = mod.toJSONSchema ?? mod.z.toJSONSchema;
+      let found = false;
+      const override = ({ zodSchema, jsonSchema }) => {
+        if (zodSchema._zod.bag?.Class !== UploadedFile) return;
+        found = true;
+        Object.assign(jsonSchema, file2);
+      };
+      const result = convert(schema, { unrepresentable: "any", override });
+      return clean(found ? result : convert(schema));
     }
     if (vendor === "valibot") {
       const mod = await import("@valibot/to-json-schema");
-      return clean(mod.toJsonSchema(schema));
+      const overrideSchema = ({ valibotSchema: one }) => one.type === "instance" && one.class === UploadedFile ? file2 : void 0;
+      return clean(mod.toJsonSchema(schema, { overrideSchema }));
     }
   } catch {
   }
   return void 0;
 }
+var bodyType = (schema) => {
+  if (schema.format === "binary") return "application/octet-stream";
+  const hasFile = JSON.stringify(schema).includes('"format":"binary"');
+  return hasFile ? "multipart/form-data" : "application/json";
+};
 var pkgProm;
 var getPkg = () => pkgProm ??= import("fs/promises").then((fsp) => fsp.readFile("package.json", "utf-8")).then((data) => JSON.parse(data)).catch(() => ({}));
 var generateOpenApiPaths = async (handlers, specPath) => {
@@ -2958,12 +3001,12 @@ var generateOpenApiPaths = async (handlers, specPath) => {
       if (meta2?.body) {
         const schema = await toJsonSchema(meta2.body);
         if (schema) {
-          requestBody = { content: { "application/json": { schema } } };
+          requestBody = { content: { [bodyType(schema)]: { schema } } };
         }
       }
       let responses;
       if (meta2?.response) {
-        const schema = await toJsonSchema(meta2.response);
+        const schema = await toJsonSchema(meta2.response, FILE_INFO);
         if (schema) {
           responses = {
             200: {
@@ -3327,13 +3370,14 @@ async function endPart(part, body) {
     });
   }
   part.budget.stored.push(file2);
-  addField(body, part.name, {
+  const uploaded2 = new UploadedFile({
     name: part.filename,
     // Bun's S3 files have no `path`
     path: file2.path ?? opened.key,
     type: opened.type,
     size: part.size
   });
+  addField(body, part.name, uploaded2);
 }
 
 // src/body/multipart.ts
@@ -3896,7 +3940,8 @@ async function validateRequest(ctx, options) {
 }
 async function validateResponse(out, options) {
   if (!options.response) return out;
-  if (out?.constructor !== Object && !Array.isArray(out)) return out;
+  const isData = out?.constructor === Object || Array.isArray(out) || out instanceof UploadedFile;
+  if (!isData) return out;
   return await run(options.response, out, "response");
 }
 function replace(target2, values) {
@@ -4497,6 +4542,7 @@ function server(options) {
 export {
   Server,
   errors_default as ServerError,
+  UploadedFile,
   ValidationError,
   default2 as bucket,
   cache,

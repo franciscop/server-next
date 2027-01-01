@@ -3,7 +3,7 @@ import ServerError from "../errors";
 import type { Bucket, BucketFile } from "..";
 import sniff, { HEAD_SIZE, resolveType } from "./sniff";
 import { parseBytes } from "../util/bytes";
-import { type LimitOptions, validateFile } from "./upload";
+import { type LimitOptions, UploadedFile, validateFile } from "./upload";
 
 // For buckets without create(): the name that one of `bucket` would pick
 const keyFor = async (type: string): Promise<string> =>
@@ -322,11 +322,12 @@ export async function endPart(
   }
 
   part.budget.stored.push(file);
-  addField(body, part.name, {
+  const uploaded = new UploadedFile({
     name: part.filename,
     // Bun's S3 files have no `path`
     path: file.path ?? opened.key,
     type: opened.type,
     size: part.size,
   });
+  addField(body, part.name, uploaded);
 }

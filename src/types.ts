@@ -5,6 +5,7 @@
 import type { Server } from ".";
 import type {
   LimitOptions,
+  UploadedFile,
   UploadOptions,
   UploadValidate,
 } from "./body/upload";
@@ -130,6 +131,7 @@ export type BasicValue = string | number | boolean | null;
 // An `undefined` field is valid: JSON drops it, like an optional property
 export type SerializableValue =
   | BasicValue
+  | UploadedFile
   | { [key: string]: SerializableValue | undefined }
   | Array<SerializableValue>;
 
@@ -243,7 +245,7 @@ export type Context<C extends ContextTypes = {}> = {
 } & ("body" extends keyof C
   ? // A declared `body` is validated before any middleware runs, so it exists
     { body: Field<C, "body", never> }
-  : { body?: SerializableValue | Buffer | ReadableStream }) &
+  : { body?: any }) &
   ContextExtension;
 
 export type InlineReply =

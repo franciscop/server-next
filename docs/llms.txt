@@ -6,7 +6,7 @@
 
 This is version 2, a rewrite of `server` 1.x with a different API: there is no
 `server.router`, `ctx.data` or `ctx.req`.
-https://server-js.com/documentation#migration-from-1x
+https://server-js.com/tutorials/r-upgrade-to-version-2
 
 ## Entry
 
@@ -34,11 +34,12 @@ https://server-js.com/documentation#platforms
 | `ServerError` | class | `new ServerError(code, status, message)`. For codes you reuse, register them once with `ServerError.extend({})`, then throw `ServerError.<CODE>(vars)`. https://server-js.com/documentation/errors#throwing-your-own |
 | `ValidationError` | class | Thrown by a failing route schema; has `source` and `issues` |
 | `bucket` | object | Re-export of [`bucket`](https://bucketjs.com): `bucket.FS()`, `.S3()`, `.R2()`, `.GCS()`, `.Azure()`, `.B2()`, `.Memory()` |
+| `UploadedFile` | class | What an uploaded file is on `ctx.body`; use it in a `body` schema, like `z.instanceof(UploadedFile)`. https://server-js.com/documentation/options#files-in-a-schema |
 | `status` `headers` `type` `cache` `download` `cookies` `send` `json` `file` `login` `redirect` `sse` | functions | Reply helpers, chainable. https://server-js.com/documentation/reply |
 
 Types are exported too: `Context`, `ContextExtension`, `ContextTypes`,
 `SocketContext`, `Middleware`, `Method`, `Options`, `RouteOptions`,
-`SecurityOptions`, `UploadOptions`, `UploadedFile`, `Bucket`, `BucketFile`,
+`SecurityOptions`, `UploadOptions`, `Bucket`, `BucketFile`,
 `Cookie`, `RequestError`, `AuthConfig`, `AuthVerify`, `AuthUser`,
 `AuthProfile`, `AuthClaims`, `AuthMeta`.
 
@@ -164,8 +165,8 @@ https://server-js.com/documentation/context
 | `ctx.socket` / `ctx.sockets` | `WebSocket` | Inside `.socket()` handlers only |
 | `ctx.app` | `Server` | The server itself |
 
-An uploaded file on `ctx.body` is `{ name, path, type, size }`; a repeated
-field name gives an array. https://server-js.com/documentation#file-handling
+An uploaded file on `ctx.body` is an `UploadedFile`, with `{ name, path, type,
+size }`; a repeated field name gives an array. https://server-js.com/documentation/options#optionsuploads
 
 ## Replies
 

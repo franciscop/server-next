@@ -1,26 +1,27 @@
 # Github and Google login in one app
 
-Offering one provider is a decision you make for your users; offering two is a decision you let them make. The mechanics are trivial, one more name in a list, but there is a real question hiding behind it: when the same person signs in with GitHub today and Google tomorrow, do they land on one account or two?
+Let people sign in with either button and land on the same account. It builds on [Sign in with GitHub](/tutorials/b-sign-in-with-github-using-oauth), which explains the `onLogin` and `getUser` callbacks.
 
 ## 1. Name them
 
 ```js
-import server from "server";
+import server, { ServerError } from "server";
 import db from "./db.js";
 
 const auth = {
   providers: ['github', 'google'],
-  // Find or create the person by email, and return the id for the cookie
-  onLogin: (profile) => db.users.upsertByEmail(profile).id,
+  onLogin: (profile) => {
+    if (!profile.emailVerified) throw new ServerError('EMAIL_NOT_VERIFIED', 403);
+    return db.users.upsertByEmail(profile).id;
+  },
   getUser: (id) => db.users.find(id),
 };
 
 export default server({ auth });
 ```
 
-This assumes a `users` table of your own with a unique email, which is what makes the merging in step 2 work. [Google login persisted in SQLite](/tutorials/h-google-login-persisted-in-sqlite) covers the two callbacks on their own.
-
 ```sh
+NODE_ENV=development  # only on your computer
 SECRETS=a-long-random-string
 GITHUB_CLIENT_ID=...
 GITHUB_CLIENT_SECRET=...
@@ -28,42 +29,39 @@ GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
 ```
 
-Each name mounts its own pair of routes, so the buttons are just links:
+Each name has its own login route, so the buttons are links:
 
 ```html
 <a href="/auth/login/github">Continue with GitHub</a>
 <a href="/auth/login/google">Continue with Google</a>
 ```
 
-Every provider reads `<PROVIDER>_CLIENT_ID` and `<PROVIDER>_CLIENT_SECRET` from the environment, and the name you write is the name in the route, so adding a third is one array entry and two variables. There are [63 to choose from](/documentation/authentication#the-providers).
+Register the callback URL of each one with that provider: `https://your-host/auth/callback/github` and `https://your-host/auth/callback/google`. To add a third, pick another of [the 63 names](/documentation/authentication#the-providers) and set its two variables.
 
-Register each one's callback URL with that provider: `https://your-host/auth/callback/github` and `.../google`. A mismatch fails at their end, before your app is ever reached.
+## 2. One account for both
 
-## 2. One account, either provider
+The `profile` has the same fields for every provider. Since the user is found by email, signing in with GitHub today and with Google tomorrow gives the same account.
 
-The profile arriving at `onLogin` is normalised, so the one function above handles both providers. Which one it came from is in `profile.provider`, but every field is in the same place either way, which is why there is no branch in it.
+**Only do this with verified emails**, as above. Otherwise someone could sign up in a provider with your address and get into your account. The visitor is sent to [`redirect.error`](/documentation/authentication#redirect) with `?error=EMAIL_NOT_VERIFIED`, where you can suggest the other button.
 
-Because the lookup keys on **email**, signing in with GitHub today and Google tomorrow finds the same row, returns the same id, and puts the same id in the cookie. From your app's point of view nothing happened: same person, same account, same data.
+## 3. Remember which ones are linked
 
-That is usually what people expect, and its absence is a common source of support tickets ("my projects are gone") from someone who clicked a different button than last time.
-
-## 3. Record which ones are linked
-
-Merging silently is fine until someone asks which accounts are connected, or you want to offer "disconnect Google". For that, store the provider's own id as well. Add a `github_id` and a `google_id` column, then fill whichever one this login came through:
+To show the connected accounts, add a `github_id` and a `google_id` column and fill the one of this login:
 
 ```js
   onLogin: (profile) => {
+    // ...check the email as before
     const user = db.users.upsertByEmail(profile);
     db.users.update(user.id, { [`${profile.provider}_id`]: profile.id });
     return user.id;
   },
 ```
 
-Building a column name from `profile.provider` is safe here only because your provider list is a fixed literal in the config: it is `'github'` or `'google'` and can never be anything else. It never comes from the request. Keep that list closed, and if your storage layer interpolates the key into SQL, remember a column name cannot be a bound parameter.
+The column name is safe here because `profile.provider` can only be one of the names in your `providers`.
 
-## 4. Which one is this request
+## 4. Know which one was used
 
-Which provider signed someone in belongs to the login, not to the person, so it lives on [`ctx.auth`](/documentation/context#ctxauth) rather than `ctx.user`:
+The provider of the current login is in [`ctx.auth`](/documentation/context#ctxauth):
 
 ```js
   .get('/me', (ctx) => {
@@ -72,24 +70,7 @@ Which provider signed someone in belongs to the login, not to the person, so it 
   })
 ```
 
-The distinction matters once accounts are linked: "this person" has both GitHub and Google attached, while "this session" came in through exactly one of them. Storing the provider on the user row would be answering the wrong question.
-
-## 5. Only merge verified emails
-
-Merging on email means trusting the provider to have checked that the address belongs to the person signing in. GitHub and Google both do. With a provider that does not, someone could sign up there with **your** address and land in your account.
-
-`profile.emailVerified` is `true` only when the provider vouches for the address, so check it before merging:
-
-```js
-  onLogin: (profile) => {
-    if (!profile.emailVerified) throw new ServerError('EMAIL_NOT_VERIFIED', 403);
-    return db.users.upsertByEmail(profile).id;
-  },
-```
-
-Import `ServerError` from `server`. The visitor lands on [`redirect.error`](/documentation/authentication#redirect) with `?error=EMAIL_NOT_VERIFIED`, where you can tell them to use another button.
-
 ## Next steps
 
-- [Google login persisted in SQLite](/tutorials/h-google-login-persisted-in-sqlite): the table these callbacks write into.
-- [Keycloak SSO with any OIDC issuer](/tutorials/o-keycloak-sso-with-any-oidc-issuer): adding a provider that is not on the list.
+- [Google login persisted in SQLite](/tutorials/h-google-login-persisted-in-sqlite): the table behind these callbacks.
+- [Keycloak SSO with any OIDC issuer](/tutorials/o-keycloak-sso-with-any-oidc-issuer): add a provider that is not on the list.

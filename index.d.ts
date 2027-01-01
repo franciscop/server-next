@@ -128,12 +128,13 @@ export type UploadOptions = Omit<LimitOptions, "fileType"> & {
   fileType?: string | string[];
   validate?: UploadValidate;
 };
-export type UploadedFile = {
+export declare class UploadedFile {
   name: string;
   path: string;
   type: string;
   size: number;
-};
+  constructor(file: { name: string; path: string; type: string; size: number });
+}
 type CorsSettings = {
   origin: string | boolean;
   methods: string;
@@ -454,6 +455,7 @@ export type RouteOptions = {
 type BasicValue = string | number | boolean | null;
 type SerializableValue =
   | BasicValue
+  | UploadedFile
   | {
       [key: string]: SerializableValue | undefined;
     }
@@ -556,7 +558,7 @@ export type Context<C extends ContextTypes = {}> = {
       body: Field<C, "body", never>;
     }
   : {
-      body?: SerializableValue | Buffer | ReadableStream;
+      body?: any;
     }) &
   ContextExtension;
 type InlineReply =
@@ -588,6 +590,7 @@ type ParsedBody<P> = [P] extends ["raw"]
         body: ReadableStream | undefined;
       }
     : {};
+type SocketBody = string | Buffer<ArrayBuffer>;
 type RouteCtx<C extends ContextTypes, RO extends RouteOptions, Params> = Omit<
   C,
   "params" | "query" | "body"
@@ -610,7 +613,7 @@ declare class Router<C extends ContextTypes = {}> {
     event: "message",
     ...fns: ((
       ctx: SocketContext<C> & {
-        body: string | Buffer;
+        body: SocketBody;
       },
     ) => unknown)[]
   ): this;
@@ -756,6 +759,7 @@ export declare class Server<C extends ContextTypes = {}> extends Router<C> {
         | boolean
         | ArrayBuffer
         | Blob
+        | UploadedFile
         | ReadableStream<any>
         | ArrayBufferView<ArrayBuffer>
         | FormData
@@ -789,6 +793,7 @@ export declare class Server<C extends ContextTypes = {}> extends Router<C> {
         | boolean
         | ArrayBuffer
         | Blob
+        | UploadedFile
         | ReadableStream<any>
         | ArrayBufferView<ArrayBuffer>
         | FormData
@@ -822,6 +827,7 @@ export declare class Server<C extends ContextTypes = {}> extends Router<C> {
         | boolean
         | ArrayBuffer
         | Blob
+        | UploadedFile
         | ReadableStream<any>
         | ArrayBufferView<ArrayBuffer>
         | FormData

@@ -1,4 +1,5 @@
 import ValidationError from "../errors/ValidationError";
+import { UploadedFile } from "../body/upload";
 import type { Context, RouteOptions, StandardSchemaV1 } from "../types";
 
 // Only the schemas are read, so a route's resolved options fit as well
@@ -42,7 +43,11 @@ export async function validateResponse(
   options: Schemas,
 ): Promise<unknown> {
   if (!options.response) return out;
-  if (out?.constructor !== Object && !Array.isArray(out)) return out;
+  const isData =
+    out?.constructor === Object ||
+    Array.isArray(out) ||
+    out instanceof UploadedFile;
+  if (!isData) return out;
   return await run(options.response, out, "response");
 }
 

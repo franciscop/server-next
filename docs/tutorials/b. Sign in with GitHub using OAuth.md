@@ -13,6 +13,7 @@ There is no database to set up, so the credentials are the only configuration. P
 ```bash
 GITHUB_CLIENT_ID=your-client-id
 GITHUB_CLIENT_SECRET=your-client-secret
+NODE_ENV=development  # only on your computer
 SECRETS=a-long-random-string
 ```
 
@@ -30,7 +31,7 @@ export default server({ auth: 'cookie:github' })
 
 Open the page and click the link: you go to GitHub and come back signed in. The profile is inside the cookie, signed with your `SECRETS`, so there is nothing to store.
 
-When you want your own user records, add two callbacks. `onLogin` stores whoever just logged in and returns the id the cookie points at; `getUser` turns that id back into the user on every request:
+When you want your own user records, add two callbacks:
 
 ```js
 import server from "server";
@@ -39,15 +40,18 @@ import db from "./db.js";
 export default server({
   auth: {
     providers: 'github',
-    // Find or create the person, and return the id the cookie will carry
+    // At login: find or create the user, and return the id for the cookie
     onLogin: (profile) => db.users.upsertByEmail(profile).id,
-    // Turn that id back into the person, on every request
+    // On every request: turn that id into `ctx.user`
     getUser: (id) => db.users.find(id),
   },
 });
 ```
 
-Those two functions are the only places auth touches your data, so it works the same against Postgres, Redis, SQLite or anything else.
+The `db` is yours, so this works the same with Postgres, Redis, SQLite or anything else. The cookie only has the id, and the user is read on every request:
+
+- If you change the user, like its role, it applies right away.
+- If `getUser` returns nothing, because you deleted the user, they are signed out.
 
 ## 3. Protect a route
 
@@ -74,5 +78,5 @@ export default server({ auth: 'cookie:github' })
 
 ## Next steps
 
-- Point those two callbacks at a real [store](/tutorials/e-persist-data-with-redis-or-sqlite).
+- Store the users in [SQLite](/tutorials/h-google-login-persisted-in-sqlite) or [Redis](/tutorials/i-github-login-persisted-in-redis).
 - Add more providers with the object form: `auth: { providers: ['github', 'google'] }`. See [Authentication](/documentation/authentication).

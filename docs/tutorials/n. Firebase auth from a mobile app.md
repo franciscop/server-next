@@ -1,8 +1,6 @@
 # Firebase auth from a mobile app
 
-Firebase Authentication owns your user base. People sign in through its SDK, on the phone or in the browser, with Google, Apple, a phone number or a password, and Firebase hands the app an **ID token**. Your server verifies that token and nothing else: no login routes, no client secret, no password ever reaching you.
-
-Worth being clear about what Firebase is, because the naming misleads. It is not "sign in with Google". Google is an identity *provider*: it owns those accounts. Firebase is an identity *platform*: it owns **your** accounts, and Google is one of the ways people can get into them.
+Firebase signs people in from your app and gives them a token. Here your server checks that token, and finds the matching user in your own table.
 
 ## 1. Verify the token
 
@@ -18,15 +16,9 @@ FIREBASE_ISSUER=https://securetoken.google.com/my-project-id
 FIREBASE_AUDIENCE=my-project-id
 ```
 
-Your project id appears in both, and that is not a mistake: Firebase gives every project its own issuer URL, and then puts the same id in the token's audience claim. So `my-project-id` is the only thing that changes between deployments.
-
-The signing keys are Google's, rotated every few hours, and published at a URL the framework discovers from the issuer. They are fetched on the first request that carries a token and cached, so the rotation costs nothing: an unfamiliar key id triggers a single refetch.
-
-Google Cloud Identity Platform is the same service under its enterprise name, with the same tokens and the same issuer format. `jwt:gcip` reads `GCIP_ISSUER` and `GCIP_AUDIENCE` if you prefer that spelling in your config.
+Your project id goes in both. There is no secret to set, since the token is checked with Google's public keys. For Google Cloud Identity Platform it's the same, with `jwt:gcip`, `GCIP_ISSUER` and `GCIP_AUDIENCE`.
 
 ## 2. Send it from the app
-
-The SDK holds the session and mints an ID token from it. Ask for the token before each call rather than storing it:
 
 ```swift
 // iOS, with FirebaseAuth
@@ -39,25 +31,25 @@ request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 ```js
 // Web or React Native
 const user = auth.currentUser;
-if (!user) return;                       // nobody is signed in
+if (!user) return; // nobody is signed in
 
-const token = await user.getIdToken();   // cached, or refreshed if expired
+const token = await user.getIdToken();
 await fetch('/api/me', {
   headers: { authorization: `Bearer ${token}` },
 });
 ```
 
-**Firebase ID tokens last one hour.** `getIdToken()` returns the cached one while it is valid and transparently fetches a new one when it is not, so calling it per request is the correct pattern and costs almost nothing. Grabbing a token once at launch and reusing it is the mistake to avoid: the app will work for an hour and then start getting `401`s, which is a miserable bug to chase.
+Ask for the token before each request and don't keep it yourself, since it lasts one hour and the SDK renews it for you.
 
-`currentUser` is `null` before the SDK has restored the session from disk. On a cold start that takes a moment, so an app that fires a request immediately can find itself signed out for a heartbeat. Wait for the auth state listener before making calls, or handle the `null` as "not ready yet" rather than "signed out".
+`currentUser` is also empty for a moment when the app starts. Wait for the auth state listener before the first request.
 
-## 3. What is in the claims
+## 3. Use the claims
 
-Without a `getUser`, `ctx.user` is the token payload:
+`ctx.user` is what the token says:
 
 ```js
 {
-  sub: 'kV9xQ2...',           // the Firebase uid
+  sub: 'kV9xQ2...',           // their Firebase id
   email: 'ada@x.com',
   email_verified: true,
   name: 'Ada',
@@ -66,30 +58,7 @@ Without a `getUser`, `ctx.user` is the token payload:
 }
 ```
 
-`sub` is a **Firebase uid**, not a Google account id, even for someone who signed in with Google. Firebase issued this token about its own account, and `firebase.sign_in_provider` records which method got them there. That field is worth reading if your product treats a passwordless phone signup differently from a Google account, and it is the only way to tell them apart.
-
-## 4. Map to your own table
-
-Claims are enough while you only need to know who someone is. The moment you own rows they can edit, you need your id next to theirs:
-
-```js
-const PROJECT = 'my-project-id';
-
-const auth = {
-  issuer: `https://securetoken.google.com/${PROJECT}`,
-  audience: PROJECT,
-  // `id` is the `sub` claim: the Firebase uid
-  getUser: (id) => db.users.byFirebaseUid(id),
-};
-```
-
-The written-out form is here because `getUser` has no place in the `'jwt:firebase'` string. Everything else it sets is the same.
-
-Key your table on the **uid**, not the email. The uid is stable for the life of the account, while the email can change, be absent entirely (phone sign-in) or be reused by a different person after a deletion. That lookup returning `undefined` is how you find out someone signed in for the first time, which is a reasonable place to create the row.
-
-## 5. Anonymous users
-
-Firebase can create real accounts for people who have not identified themselves at all, which is handy for a "try it before signing up" flow. Those tokens verify exactly like any other, so without a check they count as signed in:
+**Anonymous accounts are also signed in.** If your app creates them, refuse them where you need a real one:
 
 ```js
   .post('/orders', (ctx) => {
@@ -99,9 +68,23 @@ Firebase can create real accounts for people who have not identified themselves 
   })
 ```
 
-Read the whole flow before deciding this is a problem. Anonymous accounts are usually deliberate, and Firebase can later upgrade one in place, keeping the same uid, so a cart built anonymously survives the person signing up. If you have that flow, blanket-blocking anonymous users throws away the feature.
+## 4. Use your own table
+
+Add `getUser` to turn their Firebase id into your user. It has no place in the short `'jwt:firebase'`, so write the options out:
+
+```js
+const auth = {
+  issuer: process.env.FIREBASE_ISSUER,
+  audience: process.env.FIREBASE_AUDIENCE,
+  getUser: (id) => db.users.byFirebaseUid(id),
+};
+```
+
+Find people by this id and not by their email, which can change or be missing when they sign in with a phone. Create the row the first time that you see an id.
+
+`ctx.user` is then your own user, without the `firebase` field above.
 
 ## Next steps
 
-- [Clerk auth in a same-origin cookie](/tutorials/m-clerk-auth-in-a-same-origin-cookie): another hosted service, with its claims in different places.
-- [Discord login with JWT bearer tokens](/tutorials/k-discord-login-with-jwt-bearer-tokens): issuing your own tokens instead of verifying someone else's.
+- [Clerk auth in a same-origin cookie](/tutorials/m-clerk-auth-in-a-same-origin-cookie): another service, with a cookie.
+- [Discord login with JWT bearer tokens](/tutorials/k-discord-login-with-jwt-bearer-tokens): create your own tokens instead.

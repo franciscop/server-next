@@ -123,6 +123,7 @@ export * from "./reply";
 export { default as router } from "./router";
 export { default as ServerError } from "./errors";
 export { default as ValidationError } from "./errors/ValidationError";
+export { UploadedFile } from "./body/upload";
 // Only what an app writes in its own code: removing one later is a breaking change
 export type {
   AuthClaims,
@@ -144,7 +145,6 @@ export type {
   RouteOptions,
   SecurityOptions,
   SocketContext,
-  UploadedFile,
   UploadOptions,
 } from "./types";
 

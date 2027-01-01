@@ -1,0 +1,16 @@
+{
+  "name": "benchmark",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "author": "Francisco Presencia <public@francisco.io> (https://francisco.io/)",
+  "license": "MIT",
+  "main": "index.js",
+  "scripts": {
+    "start": "node run.js"
+  },
+  "dependencies": {
+    "autocannon": "^9.0.0",
+    "server-1": "npm:server@^1.0.42"
+  }
+}
