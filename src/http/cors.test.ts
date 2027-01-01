@@ -175,3 +175,25 @@ describe("cors", () => {
     expect(headers.get("access-control-allow-headers")).toBe("x-a,x-b");
   });
 });
+
+describe("the Vary header", () => {
+  const vary = async (cors: any, headers = {}) => {
+    const api = server({ cors })
+      .get("/", () => "hi")
+      .test();
+    return (await api.get("/", { headers })).headers.get("vary");
+  };
+
+  it("is there for every visitor when the answer depends on the origin", async () => {
+    for (const cors of [true, "https://a.com", ["https://a.com"]]) {
+      expect(await vary(cors)).toBe("Origin");
+      expect(await vary(cors, { origin: "https://a.com" })).toBe("Origin");
+      expect(await vary(cors, { origin: "https://b.com" })).toBe("Origin");
+    }
+  });
+
+  it("is not needed when any origin gets the same", async () => {
+    expect(await vary("*")).toBe(null);
+    expect(await vary("*", { origin: "https://a.com" })).toBe(null);
+  });
+});

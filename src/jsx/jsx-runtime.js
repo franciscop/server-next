@@ -10,21 +10,37 @@ const SELFCLOSE = new Set(
   "area,base,br,col,embed,hr,img,input,link,meta,source,track,wbr".split(","),
 );
 
-const SVG_TAGS = new Set([
-  "svg",
-  "circle",
-  "rect",
-  "path",
-  "line",
-  "g",
-  "text",
-  "defs",
-]);
-
+// React names that are another word in HTML. The rest only differ in case, which
+// browsers ignore
 const ALT_NAMES = {
+  acceptcharset: "accept-charset",
   classname: "class",
   htmlfor: "for",
+  httpequiv: "http-equiv",
+  xlinkhref: "xlink:href",
+  xmllang: "xml:lang",
+  xmlnsxlink: "xmlns:xlink",
+  xmlspace: "xml:space",
 };
+
+// The attributes of SVG written with dashes. Others keep their case, like viewBox
+const DASHED = new Set(
+  (
+    "alignmentBaseline,baselineShift,clipPath,clipRule,colorInterpolation," +
+    "colorInterpolationFilters,colorRendering,dominantBaseline,fillOpacity," +
+    "fillRule,floodColor,floodOpacity,fontFamily,fontSize,fontSizeAdjust," +
+    "fontStretch,fontStyle,fontVariant,fontWeight,imageRendering," +
+    "letterSpacing,lightingColor,markerEnd,markerMid,markerStart,maskType," +
+    "paintOrder,pointerEvents,shapeRendering,stopColor,stopOpacity," +
+    "strokeDasharray,strokeDashoffset,strokeLinecap,strokeLinejoin," +
+    "strokeMiterlimit,strokeOpacity,strokeWidth,textAnchor,textDecoration," +
+    "textOverflow,textRendering,transformOrigin,unicodeBidi,vectorEffect," +
+    "wordSpacing,writingMode"
+  ).split(","),
+);
+
+const dashed = (name) =>
+  name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 
 const encode = (str = "") => {
   if (typeof str === "number") str = String(str);
@@ -163,15 +179,8 @@ const build = (tag, { children, ...props } = {}) => {
     // rather than rendering it empty
     .filter(([, v]) => v !== false && v != null)
     .map(([k, v]) => {
-      const preserveSvg = k === "viewBox" || k === "preserveAspectRatio";
-
       const key =
-        ALT_NAMES[k.toLowerCase()] ||
-        (SVG_TAGS.has(tag)
-          ? preserveSvg
-            ? k
-            : k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)
-          : encode(k));
+        ALT_NAMES[k.toLowerCase()] || (DASHED.has(k) ? dashed(k) : encode(k));
 
       if (v === true) return key;
 
@@ -179,8 +188,7 @@ const build = (tag, { children, ...props } = {}) => {
         v = Object.entries(v)
           .filter(([, val]) => val != null)
           .map(([prop, val]) => {
-            const cssKey = prop.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
-            return `${cssKey}:${val}`;
+            return `${dashed(prop)}:${val}`;
           })
           .join(";");
         if (!v) return null; // an empty style object adds nothing

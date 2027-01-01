@@ -109,6 +109,9 @@ export function applyCors(res: Response, ctx: Context): void {
   const settings = ctx.options.cors;
   if (!settings) return;
 
+  // Also without an `Origin`, or a cache would give that answer to other sites
+  if (settings.origin !== "*") res.headers.append("Vary", "Origin");
+
   const requestOrigin = (ctx.headers.origin as string) || "";
   const origin = matchOrigin(settings.origin, requestOrigin);
   if (!origin) {
@@ -135,9 +138,6 @@ export function applyCors(res: Response, ctx: Context): void {
   if (settings.credentials) {
     res.headers.set("Access-Control-Allow-Credentials", "true");
   }
-
-  // Caches must vary on Origin whenever we reflect a specific one
-  if (origin !== "*") res.headers.append("Vary", "Origin");
 
   // Cache the preflight result to avoid an OPTIONS round-trip on every request
   if (ctx.method === "options") {

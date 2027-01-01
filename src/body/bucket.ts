@@ -67,6 +67,32 @@ export const isBucketFile = (value: any): value is BucketFile =>
   typeof value.exists === "function" &&
   typeof value.name === "string";
 
+// Where the files of our own folders are on disk, which `bucket` does not say
+const paths = new WeakMap<BucketFile, string>();
+
+function folder(root: string): Bucket {
+  const bucket = FS(root) as Bucket;
+  if (typeof Bun === "undefined") return bucket;
+  const base = Bun.fileURLToPath(Bun.pathToFileURL(root));
+  const open = bucket.file.bind(bucket);
+  bucket.file = (name) => {
+    const file = open(name);
+    paths.set(file, `${base}/${file.path}`);
+    return file;
+  };
+  return bucket;
+}
+
+// Bun only sends the length of its own file streams, and drops any other
+export function bunStream(
+  file: BucketFile,
+  start: number,
+  end: number,
+): ReadableStream | undefined {
+  const path = paths.get(file);
+  return path ? Bun.file(path).slice(start, end).stream() : undefined;
+}
+
 // Normalize the `public` / `uploads` option into a canonical Bucket:
 // a string path becomes a local-filesystem bucket, and any object exposing
 // `file()` (a `bucket` instance, or your own adapter) is used as-is.
@@ -78,7 +104,7 @@ export default function bucket(
   option = "bucket",
 ): Bucket | undefined {
   if (!root) return;
-  if (typeof root === "string") return FS(root) as Bucket;
+  if (typeof root === "string") return folder(root);
   if (typeof (root as Bucket).file === "function") return root as Bucket;
   throw new Error(
     `\`${option}\` must be a folder path or a bucket, got ${describe(root)}.`,

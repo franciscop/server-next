@@ -19,9 +19,18 @@ const ALGS: Record<string, any> = {
   ES384: { name: "ECDSA", namedCurve: "P-384", hash: "SHA-384" },
 };
 
+// Whether a published key can check tokens with this algorithm. The key does not
+// have to name one, and Microsoft's do not, so its type decides then.
+const fits = (jwk: any, alg: string): boolean => {
+  if (jwk.use && jwk.use !== "sig") return false;
+  if (jwk.alg) return jwk.alg === alg;
+  const { namedCurve } = ALGS[alg];
+  return namedCurve ? jwk.crv === namedCurve : jwk.kty === "RSA";
+};
+
 // An issuer publishes where everything lives at a fixed path; `jwks_uri` is
 // arbitrary (`/certs`, `/keys`, ...), so it is always read from here rather
-// than guessed. Fetched once and kept, keyed by `kid`; an unknown kid
+// than guessed. Fetched once and kept, keyed by `alg:kid`; an unknown one
 // triggers one refetch (issuers rotate keys), at most once a minute so a
 // flood of bogus kids cannot hammer the issuer.
 const cache = new Map<
@@ -44,14 +53,15 @@ function keysOf(
       if (!set) throw ServerError.AUTH_ISSUER_UNREACHABLE({ url });
       const out = new Map<string, CryptoKey>();
       for (const jwk of set.keys ?? []) {
-        const algorithm = ALGS[jwk.alg];
-        if (!algorithm) continue;
-        out.set(
-          jwk.kid,
-          await crypto.subtle.importKey("jwk", jwk, algorithm, false, [
-            "verify",
-          ]),
-        );
+        for (const alg in ALGS) {
+          if (!fits(jwk, alg)) continue;
+          out.set(
+            `${alg}:${jwk.kid}`,
+            await crypto.subtle.importKey("jwk", jwk, ALGS[alg], false, [
+              "verify",
+            ]),
+          );
+        }
       }
       return out;
     })();
@@ -134,10 +144,12 @@ async function check(
   if (!t) throw ServerError.AUTH_INVALID_TOKEN();
   const { head, body, sig, header, claims } = t;
 
-  const algorithm = ALGS[header?.alg];
-  if (!algorithm) throw ServerError.AUTH_INVALID_TOKEN(); // no `none`, no HS*
-  let key = (await keysOf(issuer)).get(header.kid);
-  if (!key) key = (await keysOf(issuer, true)).get(header.kid);
+  const alg = String(header?.alg);
+  if (!Object.hasOwn(ALGS, alg)) throw ServerError.AUTH_INVALID_TOKEN(); // no `none`, no HS*
+  const algorithm = ALGS[alg];
+  const id = `${alg}:${header.kid}`;
+  let key = (await keysOf(issuer)).get(id);
+  if (!key) key = (await keysOf(issuer, true)).get(id);
   if (!key) throw ServerError.AUTH_INVALID_TOKEN();
 
   const ok = await crypto.subtle.verify(

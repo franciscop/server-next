@@ -63,7 +63,13 @@ type Segment = {
   type?: string;
 };
 
-type Compiled = { path: string; segments: Segment[]; wildcardTail: boolean };
+type Compiled = {
+  path: string;
+  segments: Segment[];
+  wildcardTail: boolean;
+  // No params nor wildcards, so only its own text can match
+  literal: boolean;
+};
 
 // Route patterns come from code, so there are only as many as there are
 // routes; each is parsed the first time it is matched and reused after that.
@@ -91,6 +97,7 @@ function compile(pattern: string): Compiled {
     segments,
     // `/files/*` also takes every segment past its own end
     wildcardTail: segments[segments.length - 1]?.text === "*",
+    literal: segments.every((one) => !one.param && one.text !== "*"),
   };
   compiled.set(pattern, result);
   return result;
@@ -114,9 +121,14 @@ export default function pathPattern(
 ): Record<string, any> | null {
   if (pattern === "*" && path === "/") return {};
 
-  const { path: normalized, segments, wildcardTail } = compile(pattern);
+  const {
+    path: normalized,
+    segments,
+    wildcardTail,
+    literal,
+  } = compile(pattern);
   path = path.replace(/\/$/, "") || "/";
-  if (normalized === path) return {};
+  if (literal && normalized === path) return {};
 
   const params: Record<string, any> = {};
   const parts = path.split("/").slice(1).map(decode);
@@ -130,7 +142,8 @@ export default function pathPattern(
     const text = segment?.text ?? "";
     const part = parts[i] || "";
 
-    if (text === part) continue;
+    // A visitor can also write ":id" or "*", which are values like any other
+    if (text === part && !segment?.param && text !== "*") continue;
     if (segment?.optional && !part) continue;
 
     if (segment?.param) {

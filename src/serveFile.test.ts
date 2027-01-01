@@ -270,3 +270,105 @@ describe("the type of a file()", () => {
     }
   });
 });
+
+describe("the length of a file", () => {
+  const get = (handler: any, options = {}) =>
+    server().get("/", handler).test().get("/", options);
+
+  it("is sent, also for an empty one", async () => {
+    for (const text of ["hello", ""]) {
+      const bucket = await seed("a.txt", text);
+      const res = await get(() => bucket.file("a.txt"));
+      expect(res.headers.get("content-length")).toBe(String(text.length));
+      expect(await res.text()).toBe(text);
+    }
+  });
+
+  it("is sent for a download from a path", async () => {
+    const res = await get(() => download("me.jpg").file("src/tests/nero.jpg"));
+    const { byteLength } = await res.arrayBuffer();
+    expect(res.headers.get("content-length")).toBe(String(byteLength));
+  });
+
+  // Bun drops the header of most streams, so only a real server shows it
+  it("reaches the client of a real server", async () => {
+    await mkdir(`${ROOT}real`, { recursive: true });
+    await writeFile(`${ROOT}real/a.txt`, "0123456789");
+    const app = server({ public: `${ROOT}real` }).get("/get", () =>
+      file(`${ROOT}real/a.txt`),
+    );
+    const live = Bun.serve({ port: 0, fetch: app.fetch as any });
+    const ask = async (path: string, headers = {}) => {
+      const res = await fetch(`${live.url}${path}`, { headers });
+      const length = res.headers.get("content-length");
+      return [res.status, length, await res.text()];
+    };
+    for (const path of ["get", "a.txt"]) {
+      expect(await ask(path)).toEqual([200, "10", "0123456789"]);
+      const range = { range: "bytes=2-4" };
+      expect(await ask(path, range)).toEqual([206, "3", "234"]);
+      const other = { ...range, "if-range": '"other"' };
+      expect(await ask(path, other)).toEqual([200, "10", "0123456789"]);
+    }
+    await live.stop(true);
+  });
+
+  it("is sent for a HEAD and not for a 304", async () => {
+    const bucket = await seed("a.txt", "hello");
+    const api = server()
+      .get("/", () => bucket.file("a.txt"))
+      .test();
+    const head = await api.head("/");
+    expect(head.headers.get("content-length")).toBe("5");
+    const headers = { "if-none-match": head.headers.get("etag")! };
+    const cached = await api.get("/", { headers });
+    expect(cached.status).toBe(304);
+    expect(cached.headers.get("content-length")).toBe(null);
+  });
+
+  it("does not send more than the length when the file grows", async () => {
+    const bucket = await seed("a.log", "first");
+    const source = bucket.file("a.log");
+    const info = async () => {
+      const before = await source.info!();
+      await source.write("first second");
+      return before;
+    };
+    const growing = Object.assign(Object.create(source), { info });
+    const res = await get(() => growing);
+    expect(res.headers.get("content-length")).toBe("5");
+    expect(await res.text()).toBe("first");
+  });
+
+  // What `bucket` does for a file stored with `Content-Encoding: gzip`
+  const stored = (error: Error) => {
+    const stream = () => new Response("decompressed").body!;
+    const sliced = () =>
+      new ReadableStream({ pull: () => Promise.reject(error) });
+    return {
+      name: "a.txt",
+      path: "a.txt",
+      exists: async () => true,
+      info: async () => ({ size: 5, type: null, modified: new Date() }),
+      bytes: async () => new Uint8Array(),
+      stream,
+      slice: () => ({ stream: sliced }),
+    };
+  };
+
+  it("is left out of a file stored compressed", async () => {
+    const error = Object.assign(new Error("no"), { code: "INVALID_CONTENT" });
+    const res = await get(() => stored(error));
+    expect(res.headers.get("content-length")).toBe(null);
+    expect(await res.text()).toBe("decompressed");
+  });
+
+  it("is an error when the file cannot be read", async () => {
+    const realError = console.error;
+    console.error = () => {};
+    const res = await get(() => stored(new Error("offline")));
+    console.error = realError;
+    expect(res.status).toBe(500);
+    expect(res.headers.get("content-length")).toBe(null);
+  });
+});

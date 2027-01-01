@@ -8,9 +8,10 @@ const enc = new TextEncoder();
 export async function signRS256(
   key: CryptoKeyPair,
   claims: Record<string, any>,
+  alg = "RS256",
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT", kid: "a42" }));
+  const head = b64url(JSON.stringify({ alg, typ: "JWT", kid: "a42" }));
   const body = b64url(JSON.stringify({ iat: now, exp: now + 300, ...claims }));
   const data = `${head}.${body}`;
   const sig = await crypto.subtle.sign(
@@ -24,7 +25,11 @@ export async function signRS256(
 const intercepted = new Map<string, () => any>();
 let realFetch: typeof fetch | undefined;
 
-export async function testIssuer(origin: string, serve = true) {
+export async function testIssuer(
+  origin: string,
+  serve = true,
+  published: Record<string, any>[] = [{ alg: "RS256", use: "sig" }],
+) {
   const key = (await crypto.subtle.generateKey(
     {
       name: "RSASSA-PKCS1-v1_5",
@@ -47,7 +52,10 @@ export async function testIssuer(origin: string, serve = true) {
       token_endpoint: `${origin}/token`,
     }));
     intercepted.set(`${origin}/oauth2/v3/certs`, () => ({
-      keys: [{ ...jwk, kid: "a42", alg: "RS256", use: "sig" }],
+      keys: published.map((extra) => {
+        const { alg: _, key_ops: __, ...key } = jwk;
+        return { ...key, kid: "a42", ...extra };
+      }),
     }));
 
     if (!realFetch) {

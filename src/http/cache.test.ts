@@ -193,3 +193,38 @@ describe("the cache option with personal responses", () => {
     expect(await cacheOf(() => "hi", options)).toBe("no-store");
   });
 });
+
+describe("the automatic ETag of streamed responses", () => {
+  // It never ends, so reading it whole would never answer
+  const endless = () =>
+    new Response(
+      new ReadableStream({
+        start: (controller) => controller.enqueue(new Uint8Array(10)),
+      }),
+      { headers: { "content-length": "5000" } },
+    );
+
+  it("does not wait for a Response with a length", async () => {
+    const api = server().get("/", endless).test();
+    const res = await api.get("/");
+    expect(res.headers.get("etag")).toBe(null);
+    expect(res.headers.get("content-length")).toBe("5000");
+    await res.body!.cancel();
+  }, 1000);
+
+  it("does not wait for one that is sent", async () => {
+    const api = server()
+      .get("/", () => status(200).send(endless()))
+      .test();
+    const res = await api.get("/");
+    expect(res.headers.get("etag")).toBe(null);
+    await res.body!.cancel();
+  }, 1000);
+
+  it("is still added to a reply inside another", async () => {
+    const api = server()
+      .get("/", () => status(200).send(status(200).send("hi")))
+      .test();
+    expect((await api.get("/")).headers.get("etag")).toBeTruthy();
+  });
+});

@@ -2,7 +2,7 @@ import type { Context } from "..";
 import type { CacheOption } from "../types";
 import { parse } from "../util/duration";
 import { toClear } from "./createCookies";
-import etag, { fileTagged, hasTag } from "./etag";
+import etag, { buffered, fileTagged, hasTag } from "./etag";
 import setIfAbsent from "./setIfAbsent";
 
 // Turn the `cache` value into a Cache-Control string, or null when there's
@@ -55,8 +55,8 @@ function notModified(from: Headers): Response {
 //     always wins, the same "set if absent" rule as the security headers.
 //  2. A 304 when the client already has that exact body (If-None-Match), by
 //     the ETag of the response (a file's, or your own) or a strong one hashed
-//     from a buffered body. Streaming bodies have no content-length and are
-//     not hashed, since that would mean buffering the whole thing in memory.
+//     from a buffered body. Streams and returned Responses are not hashed,
+//     since that would mean buffering the whole thing in memory.
 //
 // Only successful GET/HEAD responses are touched, so mutations and errors are
 // never cached. HEAD is included so its headers match the GET exactly (the
@@ -85,8 +85,7 @@ export async function applyCache(
     return notModified(out.headers);
   }
 
-  // content-length present ⇒ a buffered body we can hash; streams don't set it.
-  if (!automatic || !out.headers.has("content-length")) return out;
+  if (!automatic || !buffered.has(out)) return out;
 
   // arrayBuffer() consumes the body, so the response is rebuilt from the bytes.
   const bytes = new Uint8Array(await out.arrayBuffer());

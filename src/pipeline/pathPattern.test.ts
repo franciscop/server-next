@@ -171,3 +171,18 @@ describe("percent-encoding", () => {
     }
   });
 });
+
+describe("a request for the pattern itself", () => {
+  it("is a value like any other", () => {
+    expect(pathPattern("/users/:id", "/users/:id")).toEqual({ id: ":id" });
+    expect(pathPattern("/:a?", "/:a?")).toEqual({ a: ":a?" });
+    expect(pathPattern("/files/*", "/files/*")).toEqual({ "*": ["*"] });
+  });
+
+  it("is refused by a typed parameter", async () => {
+    const api = server()
+      .get("/n/:id(number)", (ctx) => ({ id: ctx.url.params.id }))
+      .test();
+    expect((await api.get("/n/:id(number)")).status).toBe(400);
+  });
+});

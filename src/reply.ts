@@ -1,15 +1,16 @@
 import { type Login, logins } from "./auth/login";
 import { describe } from "./boot/shape";
-import localBucket, { isBucketFile } from "./body/bucket";
+import localBucket, { bunStream, isBucketFile } from "./body/bucket";
 import { resolveCache } from "./http/cache";
 import createCookies from "./http/createCookies";
 import mimes from "./http/mimes";
 import setIfAbsent from "./http/setIfAbsent";
-import { fileTag, fileTagged } from "./http/etag";
+import { buffered, fileTag, fileTagged } from "./http/etag";
 import type { HeaderMap } from "./http/parseHeaders";
 import requestedPart from "./http/requestedPart";
 import disposition from "./http/disposition";
 import fileType from "./http/fileType";
+import wholeFile from "./http/wholeFile";
 import { CLIMBS } from "./http/security";
 import serialize from "./pipeline/serialize";
 import { createSse, type SseStart } from "./http/sse";
@@ -262,10 +263,17 @@ class Reply {
       return res;
     };
 
-    if (!seek || !source.slice) return send(source.stream());
+    const tag = headers.get("etag")!;
+    const whole = async () => {
+      const { body, length } = await wholeFile(source, size, tag, seek);
+      if (length != null) this.headers("content-length", String(length));
+      return send(body);
+    };
+
+    if (!seek || !source.slice) return whole();
     this.headers("accept-ranges", "bytes");
-    const part = requestedPart(seek, headers.get("etag")!, size);
-    if (!part) return send(source.stream());
+    const part = requestedPart(seek, tag, size);
+    if (!part) return whole();
     if (part === "unsatisfiable") {
       this.status(416).headers("content-range", `bytes */${size}`);
       return send();
@@ -275,7 +283,8 @@ class Reply {
       "content-range": `bytes ${start}-${end}/${size}`,
       "content-length": String(end - start + 1),
     });
-    return send(source.slice(start, end + 1).stream());
+    const native = bunStream(source, start, end + 1);
+    return send(native ?? source.slice(start, end + 1).stream());
   }
 
   // Accepts everything a route can return, so `send(x)` and `return x` agree.
@@ -353,6 +362,7 @@ class Reply {
       });
       const login = logins.get(body);
       if (login) logins.set(res, login);
+      if (buffered.has(body)) buffered.add(res);
       return res;
     }
 
@@ -363,7 +373,12 @@ class Reply {
 
     // Everything else serializes by shape: Blob, string, bytes, streams,
     // iterables, and JSON as the default.
-    return new Response(serialize(body, headers), { status, headers });
+    const payload = serialize(body, headers);
+    const res = new Response(payload, { status, headers });
+    if (typeof payload === "string" || payload instanceof Uint8Array) {
+      buffered.add(res);
+    }
+    return res;
   }
 }
 

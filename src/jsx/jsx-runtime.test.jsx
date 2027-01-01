@@ -731,4 +731,30 @@ describe("svg attributes", () => {
       '<svg viewBox="0 0 10 10"><circle stroke-width="1" fill-opacity="0.2"></circle></svg>',
     );
   });
+
+  it("converts them in every tag", () => {
+    expect(
+      <svg>
+        <polygon strokeWidth="2" />
+        <linearGradient gradientUnits="userSpaceOnUse">
+          <stop stopColor="red" />
+        </linearGradient>
+        <path pathLength="1" />
+        <use xlinkHref="#a" />
+      </svg>,
+    ).toRender(
+      '<svg><polygon stroke-width="2"></polygon><linearGradient gradientUnits="userSpaceOnUse"><stop stop-color="red"></stop></linearGradient><path pathLength="1"></path><use xlink:href="#a"></use></svg>',
+    );
+  });
+});
+
+describe("React names of HTML attributes", () => {
+  it("converts httpEquiv and acceptCharset", () => {
+    expect(<meta httpEquiv="refresh" content="5" />).toRender(
+      '<meta http-equiv="refresh" content="5" />',
+    );
+    expect(<form acceptCharset="utf-8" />).toRender(
+      '<form accept-charset="utf-8"></form>',
+    );
+  });
 });

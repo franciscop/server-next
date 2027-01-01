@@ -538,9 +538,26 @@ function shape(name, kinds) {
 // src/body/bucket.ts
 import { FS } from "bucket";
 var isBucketFile = (value) => Boolean(value) && typeof value.stream === "function" && typeof value.bytes === "function" && typeof value.exists === "function" && typeof value.name === "string";
+var paths = /* @__PURE__ */ new WeakMap();
+function folder(root) {
+  const bucket2 = FS(root);
+  if (typeof Bun === "undefined") return bucket2;
+  const base3 = Bun.fileURLToPath(Bun.pathToFileURL(root));
+  const open = bucket2.file.bind(bucket2);
+  bucket2.file = (name) => {
+    const file2 = open(name);
+    paths.set(file2, `${base3}/${file2.path}`);
+    return file2;
+  };
+  return bucket2;
+}
+function bunStream(file2, start, end) {
+  const path = paths.get(file2);
+  return path ? Bun.file(path).slice(start, end).stream() : void 0;
+}
 function bucket(root, option = "bucket") {
   if (!root) return;
-  if (typeof root === "string") return FS(root);
+  if (typeof root === "string") return folder(root);
   if (typeof root.file === "function") return root;
   throw new Error(
     `\`${option}\` must be a folder path or a bucket, got ${describe(root)}.`
@@ -557,6 +574,7 @@ function etag(bytes) {
   return `"${bytes.length.toString(16)}-${(h >>> 0).toString(16)}"`;
 }
 var fileTagged = /* @__PURE__ */ new WeakSet();
+var buffered = /* @__PURE__ */ new WeakSet();
 function fileTag(path, size, modified) {
   const name = etag(new TextEncoder().encode(path)).slice(1, -1);
   const stamp = (modified?.getTime() ?? 0).toString(16);
@@ -609,7 +627,7 @@ async function applyCache(out, ctx) {
     });
     return notModified(out.headers);
   }
-  if (!automatic || !out.headers.has("content-length")) return out;
+  if (!automatic || !buffered.has(out)) return out;
   const bytes = new Uint8Array(await out.arrayBuffer());
   const tag = etag(bytes);
   const headers2 = new Headers(out.headers);
@@ -698,6 +716,32 @@ function disposition(name, type2 = "attachment") {
 // src/http/fileType.ts
 function fileType(file2) {
   return file2.type || mimeOf(file2.path || file2.name || "");
+}
+
+// src/http/wholeFile.ts
+async function wholeFile(file2, size, tag, request = {}) {
+  const known = hasTag(request["if-none-match"], tag);
+  if (!file2.slice || known) return { body: file2.stream() };
+  const native = bunStream(file2, 0, size);
+  if (native) return { body: native, length: size };
+  const reader = file2.slice(0, size).stream().getReader();
+  let first;
+  try {
+    first = await reader.read();
+  } catch (error) {
+    if (error.code !== "INVALID_CONTENT") throw error;
+    return { body: file2.stream() };
+  }
+  const body = new ReadableStream({
+    async pull(controller) {
+      const { done: done3, value } = first ?? await reader.read();
+      first = void 0;
+      if (done3) controller.close();
+      else controller.enqueue(value);
+    },
+    cancel: (reason) => reader.cancel(reason)
+  });
+  return { body, length: size };
 }
 
 // src/util/bytes.ts
@@ -846,9 +890,30 @@ function toWeb(nodeStream) {
   }
   return new ReadableStream({
     start(controller) {
-      nodeStream.on("data", (chunk) => controller.enqueue(chunk));
-      nodeStream.on("end", () => controller.close());
-      nodeStream.on("error", (err) => controller.error(err));
+      let done3 = false;
+      const finish = (error) => {
+        if (done3) return;
+        done3 = true;
+        if (error) controller.error(error);
+        else controller.close();
+      };
+      const closed = () => {
+        if (nodeStream.destroyed) {
+          finish(new Error("The stream was destroyed before it ended"));
+        }
+      };
+      nodeStream.on("data", (chunk) => {
+        if (done3) return;
+        controller.enqueue(chunk);
+        if ((controller.desiredSize ?? 0) <= 0) nodeStream.pause();
+      });
+      nodeStream.on("end", () => finish());
+      nodeStream.on("error", finish);
+      nodeStream.on("close", closed);
+      closed();
+    },
+    pull() {
+      nodeStream.resume();
     },
     cancel() {
       nodeStream.destroy();
@@ -1126,10 +1191,16 @@ var Reply = class _Reply {
       if (!own) fileTagged.add(res);
       return res;
     };
-    if (!seek || !source.slice) return send2(source.stream());
+    const tag = headers2.get("etag");
+    const whole = async () => {
+      const { body, length } = await wholeFile(source, size, tag, seek);
+      if (length != null) this.headers("content-length", String(length));
+      return send2(body);
+    };
+    if (!seek || !source.slice) return whole();
     this.headers("accept-ranges", "bytes");
-    const part = requestedPart(seek, headers2.get("etag"), size);
-    if (!part) return send2(source.stream());
+    const part = requestedPart(seek, tag, size);
+    if (!part) return whole();
     if (part === "unsatisfiable") {
       this.status(416).headers("content-range", `bytes */${size}`);
       return send2();
@@ -1139,7 +1210,8 @@ var Reply = class _Reply {
       "content-range": `bytes ${start}-${end}/${size}`,
       "content-length": String(end - start + 1)
     });
-    return send2(source.slice(start, end + 1).stream());
+    const native = bunStream(source, start, end + 1);
+    return send2(native ?? source.slice(start, end + 1).stream());
   }
   // Accepts everything a route can return, so `send(x)` and `return x` agree.
   // Async because a bucket file has to be read before its status is known;
@@ -1148,9 +1220,9 @@ var Reply = class _Reply {
     const { status: status2 = 200, headers: headers2 } = this.res;
     if (this.pending) {
       if (input !== "") this.checkBody("send");
-      const res = new Response(null, { status: status2, headers: headers2 });
-      logins.set(res, this.pending);
-      return res;
+      const res2 = new Response(null, { status: status2, headers: headers2 });
+      logins.set(res2, this.pending);
+      return res2;
     }
     let body = input;
     if (status2 === 101 || status2 === 204 || status2 === 205 || status2 === 304) {
@@ -1182,18 +1254,24 @@ var Reply = class _Reply {
         merged.delete("content-encoding");
         merged.delete("content-length");
       }
-      const res = new Response(body.body, {
+      const res2 = new Response(body.body, {
         status: this.res.status ?? body.status,
         headers: merged
       });
       const login2 = logins.get(body);
-      if (login2) logins.set(res, login2);
-      return res;
+      if (login2) logins.set(res2, login2);
+      if (buffered.has(body)) buffered.add(res2);
+      return res2;
     }
     if (isBucketFile(body)) {
       return this.file(body);
     }
-    return new Response(serialize(body, headers2), { status: status2, headers: headers2 });
+    const payload = serialize(body, headers2);
+    const res = new Response(payload, { status: status2, headers: headers2 });
+    if (typeof payload === "string" || payload instanceof Uint8Array) {
+      buffered.add(res);
+    }
+    return res;
   }
 };
 var r = () => new Reply();
@@ -2235,6 +2313,12 @@ var ALGS = {
   ES256: { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" },
   ES384: { name: "ECDSA", namedCurve: "P-384", hash: "SHA-384" }
 };
+var fits = (jwk, alg) => {
+  if (jwk.use && jwk.use !== "sig") return false;
+  if (jwk.alg) return jwk.alg === alg;
+  const { namedCurve } = ALGS[alg];
+  return namedCurve ? jwk.crv === namedCurve : jwk.kty === "RSA";
+};
 var cache2 = /* @__PURE__ */ new Map();
 function keysOf(issuer, refresh = false) {
   let entry = cache2.get(issuer);
@@ -2246,14 +2330,15 @@ function keysOf(issuer, refresh = false) {
       if (!set) throw errors_default.AUTH_ISSUER_UNREACHABLE({ url });
       const out = /* @__PURE__ */ new Map();
       for (const jwk of set.keys ?? []) {
-        const algorithm = ALGS[jwk.alg];
-        if (!algorithm) continue;
-        out.set(
-          jwk.kid,
-          await crypto.subtle.importKey("jwk", jwk, algorithm, false, [
-            "verify"
-          ])
-        );
+        for (const alg in ALGS) {
+          if (!fits(jwk, alg)) continue;
+          out.set(
+            `${alg}:${jwk.kid}`,
+            await crypto.subtle.importKey("jwk", jwk, ALGS[alg], false, [
+              "verify"
+            ])
+          );
+        }
       }
       return out;
     })();
@@ -2312,10 +2397,12 @@ async function check(token, issuer, allowed, claimNames) {
   const t = decodeJwt(token);
   if (!t) throw errors_default.AUTH_INVALID_TOKEN();
   const { head, body, sig, header, claims: claims2 } = t;
-  const algorithm = ALGS[header?.alg];
-  if (!algorithm) throw errors_default.AUTH_INVALID_TOKEN();
-  let key = (await keysOf(issuer)).get(header.kid);
-  if (!key) key = (await keysOf(issuer, true)).get(header.kid);
+  const alg = String(header?.alg);
+  if (!Object.hasOwn(ALGS, alg)) throw errors_default.AUTH_INVALID_TOKEN();
+  const algorithm = ALGS[alg];
+  const id = `${alg}:${header.kid}`;
+  let key = (await keysOf(issuer)).get(id);
+  if (!key) key = (await keysOf(issuer, true)).get(id);
   if (!key) throw errors_default.AUTH_INVALID_TOKEN();
   const ok = await crypto.subtle.verify(
     algorithm.name === "ECDSA" ? { name: "ECDSA", hash: algorithm.hash } : algorithm,
@@ -2504,6 +2591,7 @@ var explained = /* @__PURE__ */ new WeakSet();
 function applyCors(res, ctx) {
   const settings = ctx.options.cors;
   if (!settings) return;
+  if (settings.origin !== "*") res.headers.append("Vary", "Origin");
   const requestOrigin = ctx.headers.origin || "";
   const origin = matchOrigin(settings.origin, requestOrigin);
   if (!origin) {
@@ -2526,7 +2614,6 @@ function applyCors(res, ctx) {
   if (settings.credentials) {
     res.headers.set("Access-Control-Allow-Credentials", "true");
   }
-  if (origin !== "*") res.headers.append("Vary", "Origin");
   if (ctx.method === "options") {
     res.headers.set("Access-Control-Max-Age", "86400");
   }
@@ -2852,7 +2939,7 @@ async function toJsonSchema(schema) {
 var pkgProm;
 var getPkg = () => pkgProm ??= import("fs/promises").then((fsp) => fsp.readFile("package.json", "utf-8")).then((data) => JSON.parse(data)).catch(() => ({}));
 var generateOpenApiPaths = async (handlers, specPath) => {
-  const paths = {};
+  const paths2 = {};
   for (const [method, routes] of Object.entries(handlers)) {
     if (method === "socket") continue;
     for (const route of routes) {
@@ -2864,8 +2951,8 @@ var generateOpenApiPaths = async (handlers, specPath) => {
       }
       if (route.options?.openapi === false) continue;
       const normalizedPath = path.replace(/\(\w+\)/gi, "").replace(/:([a-zA-Z0-9_]+)/g, "{$1}");
-      if (!paths[normalizedPath]) {
-        paths[normalizedPath] = {};
+      if (!paths2[normalizedPath]) {
+        paths2[normalizedPath] = {};
       }
       let requestBody;
       if (meta2?.body) {
@@ -2908,7 +2995,7 @@ var generateOpenApiPaths = async (handlers, specPath) => {
           });
         }
       }
-      paths[normalizedPath][method] = {
+      paths2[normalizedPath][method] = {
         tags: config2.tags,
         summary: config2.title,
         description: config2.description,
@@ -2918,7 +3005,7 @@ var generateOpenApiPaths = async (handlers, specPath) => {
       };
     }
   }
-  return paths;
+  return paths2;
 };
 var openapi_default = async (ctx) => {
   const pkg = await getPkg();
@@ -2956,7 +3043,8 @@ function compile(pattern) {
     path,
     segments,
     // `/files/*` also takes every segment past its own end
-    wildcardTail: segments[segments.length - 1]?.text === "*"
+    wildcardTail: segments[segments.length - 1]?.text === "*",
+    literal: segments.every((one) => !one.param && one.text !== "*")
   };
   compiled.set(pattern, result);
   return result;
@@ -2970,9 +3058,14 @@ var decode = (segment) => {
 };
 function pathPattern(pattern, path, cast = true) {
   if (pattern === "*" && path === "/") return {};
-  const { path: normalized, segments, wildcardTail } = compile(pattern);
+  const {
+    path: normalized,
+    segments,
+    wildcardTail,
+    literal
+  } = compile(pattern);
   path = path.replace(/\/$/, "") || "/";
-  if (normalized === path) return {};
+  if (literal && normalized === path) return {};
   const params = {};
   const parts = path.split("/").slice(1).map(decode);
   let invalid = null;
@@ -2980,7 +3073,7 @@ function pathPattern(pattern, path, cast = true) {
     const segment = segments[i];
     const text = segment?.text ?? "";
     const part = parts[i] || "";
-    if (text === part) continue;
+    if (text === part && !segment?.param && text !== "*") continue;
     if (segment?.optional && !part) continue;
     if (segment?.param) {
       if (!part) return null;

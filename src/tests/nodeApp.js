@@ -126,6 +126,9 @@ const get = async (pathname, headers) => {
 };
 const pick = ({ status, text }) => ({ status, text });
 out.file = pick(await get("/hello.txt"));
+const sized = await fetch(`http://localhost:${port}/hello.txt`);
+out.length = sized.headers.get("content-length");
+await sized.text();
 out.range = pick(await get("/hello.txt", { range: "bytes=6-" }));
 out.missing = (await get("/nope")).status;
 out.boom = pick(await get("/boom"));

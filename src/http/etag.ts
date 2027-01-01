@@ -14,6 +14,10 @@ export default function etag(bytes: Uint8Array): string {
 // cannot see the options, and one set by the route must stay
 export const fileTagged = new WeakSet<Response>();
 
+// Responses whose whole body is already in memory, so hashing it costs little. A
+// `content-length` does not mean that: a fetch() of a large file has one too
+export const buffered = new WeakSet<Response>();
+
 // A strong ETag for a file without reading it. The path is part of it, since
 // two files can share a size and a date (many builds set one date for all).
 export function fileTag(path: string, size: number, modified?: Date): string {

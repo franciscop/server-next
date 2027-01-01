@@ -46,6 +46,7 @@ describe.skipIf(!Bun.which("node"))("on real Node", () => {
 
   it("serves the public files, whole or in parts", () => {
     expect(out.file).toEqual({ status: 200, text: "hello world" });
+    expect(out.length).toBe("11");
     expect(out.range).toEqual({ status: 206, text: "world" });
     expect(out.missing).toBe(404);
   });

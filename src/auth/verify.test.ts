@@ -115,6 +115,34 @@ describe("checking a token minted elsewhere", () => {
     expect((await withToken(token)).status).toBe(401);
   });
 
+  it("rejects an algorithm that is not the one of the key", async () => {
+    const claims = { iss: ISSUER, aud: AUDIENCE, sub: "u1" };
+    for (const alg of ["ES256", "RS512", "HS256", "none", "constructor"]) {
+      const token = await signRS256(issuer.key, claims, alg);
+      expect((await withToken(token)).status).toBe(401);
+    }
+  });
+
+  // Like Microsoft's, which also publish keys that are not for signing
+  it("accepts a key that does not say its algorithm", async () => {
+    const url = "https://no-alg.test";
+    const { key } = await testIssuer(url, true, [
+      { use: "enc", kid: "other" },
+      { use: "sig" },
+    ]);
+    const api = server({ auth: { issuer: url, audience: AUDIENCE } })
+      .get("/me", (ctx) => ctx.user ?? "anonymous")
+      .test();
+    const send = async (alg: string) => {
+      const claims = { iss: url, aud: AUDIENCE, sub: "u1" };
+      const authorization = `Bearer ${await signRS256(key, claims, alg)}`;
+      return (await api.get("/me", { headers: { authorization } })).status;
+    };
+    expect(await send("RS256")).toBe(200);
+    expect(await send("RS512")).toBe(401);
+    expect(await send("ES256")).toBe(401);
+  });
+
   it("rejects garbage without crashing", async () => {
     expect((await withToken("not.a.jwt")).status).toBe(401);
   });
