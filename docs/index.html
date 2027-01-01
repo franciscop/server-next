@@ -511,15 +511,16 @@ export default server()
     >
   </div>
   <div>
-    <pre><code class="language-js">import { z } from "zod";
-const Book = z.object({
+    <pre><code class="language-js">const Book = z.object({
   title: z.string(),
   year: z.number(),
 });
 
 // The spec is in /openapi.json
 export default server({ openapi: true })
-  .post("/books", { body: Book }, ctx =&gt; Books.add(ctx.body));</code></pre>
+  .post("/books", { body: Book }, ctx =&gt; {
+    return Books.create(ctx.body);
+  });</code></pre>
   </div>
 </section>
 
