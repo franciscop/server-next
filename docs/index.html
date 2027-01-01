@@ -232,10 +232,9 @@
     <pre><code class="language-js">import server from "@server/next";
 import { Books } from "./db.js"; // Your own DB/ORM/etc
 
-const auth = "cookie:github";
 const uploads = { bucket: "./uploads", maxFileSize: "5mb" };
 
-export default server({ auth, uploads, rateLimit: "100/min" })
+export default server({ auth: "cookie:github", uploads })
   .get("/me", ctx =&gt; ctx.user || 401)
   .get("/books", () =&gt; Books.list())
   .post("/books", ctx =&gt; Books.create(ctx.body));</code></pre>
