@@ -1,24 +1,25 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import type { Context } from "..";
-import timer, { createTime } from "./timer";
+import server from "..";
+import createTime from "./timer";
 
 const globalPerfNow = performance.now;
-describe("timer", () => {
-  beforeEach(() => {
-    performance.now = () => 1000;
-  });
-
-  afterEach(() => {
-    performance.now = globalPerfNow;
-  });
-
-  test("attaches to the context with the right signature", () => {
-    const ctx: Partial<Context> = {};
-    timer(ctx);
-    expect(ctx.time).toBeDefined();
-    expect(typeof ctx.time).toBe("function");
-    expect(ctx.time!.times[0]).toEqual(["init", 1000]);
-    expect(typeof ctx.time!.headers).toBe("function");
+describe("ctx.time", () => {
+  test("is ready for everything that gets a ctx", async () => {
+    const auth = (ctx: any) => ctx.time("auth");
+    const onError = (_: any, ctx: any) => {
+      ctx.time("error");
+      return new Response("bad", { status: 500 });
+    };
+    const res = await server({ auth, onError })
+      .get("/", (ctx) => {
+        ctx.time("route");
+        throw new Error("bad");
+      })
+      .test()
+      .get("/");
+    expect(res.headers.get("server-timing")).toMatch(
+      /^auth;dur=\d+, route;dur=\d+, error;dur=\d+$/,
+    );
   });
 });
 

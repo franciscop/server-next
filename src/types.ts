@@ -36,6 +36,7 @@ export type { RequestError } from "./errors";
 export type {
   Strategy,
   AuthProfile,
+  AuthUser,
   AuthMeta,
   AuthClaims,
   ProviderOptions,
@@ -234,9 +235,7 @@ export type Context<C extends ContextTypes = {}> = {
   };
   options: Settings;
   platform: Platform;
-  time?: Time;
-  socket?: WebSocket;
-  sockets?: WebSocket[];
+  time: Time;
   user?: Field<C, "user", Record<string, any>>;
   auth?: AuthMeta;
   init: number;
@@ -253,9 +252,15 @@ export type InlineReply =
   | BucketFile
   | { body: string; headers?: Headers }
   | SerializableValue
-  | JSX.Element
+  | (() => string) // JSX
   | Buffer
   | ReadableStream;
+
+// What a `.socket()` handler gets. It is not a request, so it has no url or headers
+export type SocketContext<C extends ContextTypes = {}> = {
+  socket: WebSocket;
+  sockets: WebSocket[];
+} & Pick<Context<C>, "user">;
 
 // A middleware may answer or pass, so either can come from the same function
 export type Middleware<C extends ContextTypes = {}> = (

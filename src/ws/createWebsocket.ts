@@ -1,16 +1,7 @@
-import type { Route } from "../types";
+import type { Route, SocketContext } from "../types";
 
 type WebSocketHandlers = {
   socket?: Route[];
-};
-
-// What a `.socket()` handler receives: not an HTTP Context, since there is no
-// request/response cycle behind a socket event.
-export type SocketContext = {
-  socket: WebSocket;
-  sockets: WebSocket[];
-  body?: string | Buffer;
-  user?: unknown;
 };
 
 export default function createWebsocket(
@@ -22,7 +13,12 @@ export default function createWebsocket(
     // The auth user resolved at upgrade time: on Node it's set on the socket
     // (`ws.user`), on Bun it rides along in the upgrade `data` (`ws.data.user`).
     const user = (socket as any).user ?? (socket as any).data?.user;
-    const ctx: SocketContext = { socket, sockets, body, user };
+    const ctx: SocketContext & { body?: string | Buffer } = {
+      socket,
+      sockets,
+      body,
+      user,
+    };
     for (const route of routes) {
       for (const fn of route.fns) {
         // Fire-and-forget by design, so a throwing handler must be caught here

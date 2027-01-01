@@ -8,7 +8,8 @@ import { resolveCors } from "../http/cors";
 import { resolveSecurity } from "../http/security";
 import { resolveUploads } from "../body/upload";
 
-import type { Options, Platform, Settings } from "..";
+import type { Options } from "..";
+import type { Platform, Settings } from "../types";
 import { defaultOnError } from "../errors/render";
 
 // Options that were renamed, or that only exist per route, fail loudly here

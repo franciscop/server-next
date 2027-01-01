@@ -1,4 +1,5 @@
-import type { Method, SerializableValue, Server } from ".";
+import type { Method, Server } from ".";
+import type { SerializableValue } from "./types";
 
 type BodyValue = SerializableValue | BodyInit;
 

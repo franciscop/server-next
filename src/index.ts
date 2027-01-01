@@ -5,17 +5,18 @@ import config from "./boot/config";
 import createWebsocket from "./ws/createWebsocket";
 import getMachine from "./boot/getMachine";
 import { markServed, warnIfUnserved } from "./boot/unserved";
-import { assets, auth, openapi, preflight, timer } from "./middle";
+import { assets, auth, openapi, preflight } from "./middle";
 
 import { Fetchable, Node } from "./context/handlers";
 import { Router } from "./router";
 import ServerTest from "./ServerTest";
+import type { StringUser } from "./auth/types";
 import type {
   AuthConfig,
   AuthFunction,
+  AuthUser,
   AuthInstance,
   InstanceUser,
-  AuthProfile,
   AuthClaims,
   AuthVerify,
   BunEnv,
@@ -26,15 +27,19 @@ import type {
 } from "./types";
 
 export class Server<C extends ContextTypes = {}> extends Router<C> {
+  /** @internal */
   declare settings: Settings;
+  /** @internal */
   platform: Platform;
 
+  /** @internal */
   sockets: WebSocket[];
+  /** @internal */
   websocket: any;
 
   port?: number;
 
-  // Read by Bun, which refuses bodies over 128mb before our own limits run
+  /** @internal Read by Bun, which refuses bodies over 128mb before our own limits run */
   maxRequestBodySize = Number.MAX_SAFE_INTEGER;
 
   constructor(options: Options = {}) {
@@ -61,7 +66,6 @@ export class Server<C extends ContextTypes = {}> extends Router<C> {
     // Framework middleware is written against the untyped `Server`; `C` is
     // only known at the app's call site, so the wiring goes through this view.
     const app = this as unknown as Server;
-    app.use(timer);
     if (this.settings.cors) app.use(preflight);
     app.use(assets);
 
@@ -88,12 +92,17 @@ export class Server<C extends ContextTypes = {}> extends Router<C> {
 // user comes from `getUser` when there is one, and otherwise from what the
 // credential carries (a profile for a login flow, the claims for `verify`).
 // Declaring the generic explicitly still wins, for router-per-file apps.
-export default function server<U = AuthProfile>(
+export default function server<P>(
+  options: Omit<Options, "auth"> & {
+    auth: AuthConfig<any> & { toPublicUser: (user: any) => P };
+  },
+): Server<{ user: NonNullable<Awaited<P>> }>;
+export default function server<U = AuthUser>(
   options: Omit<Options, "auth"> & { auth: AuthConfig<U> },
 ): Server<{ user: NonNullable<U> }>;
-export default function server(
-  options: Omit<Options, "auth"> & { auth: string },
-): Server<{ user: AuthProfile }>;
+export default function server<T extends string>(
+  options: Omit<Options, "auth"> & { auth: T },
+): Server<{ user: StringUser<T> }>;
 export default function server<U = AuthClaims>(
   options: Omit<Options, "auth"> & { auth: AuthVerify<U> },
 ): Server<{ user: NonNullable<U> }>;
@@ -106,7 +115,7 @@ export default function server<I extends AuthInstance>(
 export default function server<C extends ContextTypes = {}>(
   options?: Options,
 ): Server<C>;
-export default function server(options?: Options) {
+export default function server(options?: Options): Server<any> {
   return new Server(options);
 }
 
@@ -114,9 +123,31 @@ export * from "./reply";
 export { default as router } from "./router";
 export { default as ServerError } from "./errors";
 export { default as ValidationError } from "./errors/ValidationError";
-export type * from "./types";
+// Only what an app writes in its own code: removing one later is a breaking change
+export type {
+  AuthClaims,
+  AuthConfig,
+  AuthMeta,
+  AuthProfile,
+  AuthUser,
+  AuthVerify,
+  Bucket,
+  BucketFile,
+  Context,
+  ContextExtension,
+  ContextTypes,
+  Cookie,
+  Method,
+  Middleware,
+  Options,
+  RequestError,
+  RouteOptions,
+  SecurityOptions,
+  SocketContext,
+  UploadedFile,
+  UploadOptions,
+} from "./types";
 
 // The file-storage library, re-exported so there's nothing extra to install:
 // `bucket` holds the storage providers (`bucket.FS`, `bucket.S3`, ...).
 export { default as bucket } from "bucket";
-export type { SseSend, SseStart } from "./http/sse";

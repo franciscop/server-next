@@ -66,3 +66,14 @@ that the order matters.
 `auth: ['cookie:github', (ctx) => findByKey(...)]`, where the first that finds a user
 wins, would let an app with a login accept API keys too. It makes `auth` a mess: an
 app that needs both can write its own `auth` function.
+
+## Checking what a route returns in TypeScript
+
+`return new Map()` gives no error. A strict type also refuses normal returns, like a
+row typed with an `interface` or one with a `Date`, and a type that allows those only
+refuses a `Symbol` or a `BigInt`.
+
+## Hiding the global `env`
+
+It has the variables of every runtime, also of Workers and Netlify, where there may be
+no `process.env`. That makes it useful for the apps, so it stays.

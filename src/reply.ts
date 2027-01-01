@@ -27,7 +27,7 @@ type CookieOptions = string | string[] | Cookie | Cookie[] | null;
 // promises included (they are awaited, so `send(fetch(url))` works)
 type SendBody =
   | SerializableValue
-  | JSX.Element
+  | (() => string) // JSX
   | Uint8Array
   | ReadableStream
   | Readable

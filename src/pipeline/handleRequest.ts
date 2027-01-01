@@ -1,4 +1,5 @@
-import type { Context, Route, Server, Settings } from "..";
+import type { Context, Server } from "..";
+import type { Route, Settings } from "../types";
 import { resolveUser } from "../auth";
 import { discardUploads, resolveBody } from "../body/body";
 import bodyKind from "../body/bodyKind";

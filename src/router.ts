@@ -7,6 +7,7 @@ import type {
   PathToParams,
   Route,
   Settings,
+  SocketContext,
   StandardSchemaV1,
 } from "./types";
 import {
@@ -79,12 +80,15 @@ const isPlain = (value: any): boolean => {
 export class Router<C extends ContextTypes = {}> {
   // Assigned by the Server subclass; a bare router has none. Declared here so
   // route registration can check options against the global config.
+  /** @internal */
   protected settings?: Settings;
 
   // Cross-cutting middleware added with .use(); they run on every request
+  /** @internal */
   middleware: Middleware[] = [];
 
   // Routes per method, each carrying its own (already-flattened) chain of fns
+  /** @internal */
   handlers: Record<Method, Route[]> = {
     socket: [],
     get: [],
@@ -99,6 +103,7 @@ export class Router<C extends ContextTypes = {}> {
   // Registers one route: bakes the current middleware + the route's own
   // functions into a single flat `fns` list. A plain options object may sit
   // between the path and the handlers, and it's pulled out here.
+  /** @internal */
   handle(method: Method, ...args: any[]) {
     const path: string = typeof args[0] === "string" ? args.shift() : "*";
     const options: Options = isPlain(args[0]) ? args.shift() : {};
@@ -126,11 +131,13 @@ export class Router<C extends ContextTypes = {}> {
     return this;
   }
 
-  socket<Path extends string>(path: Path, ...middleware: Mids<C, Path>): this;
-  socket<Path extends string, RO extends Exact<RO>>(
-    path: Path,
-    options: RO,
-    ...middleware: Mids<C, Path, RO>
+  socket(
+    event: "message",
+    ...fns: ((ctx: SocketContext<C> & { body: string | Buffer }) => unknown)[]
+  ): this;
+  socket(
+    event: "open" | "close",
+    ...fns: ((ctx: SocketContext<C>) => unknown)[]
   ): this;
   socket(...args: any[]) {
     return this.handle("socket", ...args);

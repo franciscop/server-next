@@ -63,6 +63,8 @@ const generateOpenApiPaths = async (
   const paths: Record<string, any> = {};
 
   for (const [method, routes] of Object.entries(handlers)) {
+    // OpenAPI has no way to describe them
+    if (method === "socket") continue;
     for (const route of routes) {
       const path = route.path;
       // Validation schemas live in the route options; `openapi` is spec metadata

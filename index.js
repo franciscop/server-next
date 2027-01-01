@@ -1551,10 +1551,13 @@ var isPlain = (value) => {
 var Router = class _Router {
   // Assigned by the Server subclass; a bare router has none. Declared here so
   // route registration can check options against the global config.
+  /** @internal */
   settings;
   // Cross-cutting middleware added with .use(); they run on every request
+  /** @internal */
   middleware = [];
   // Routes per method, each carrying its own (already-flattened) chain of fns
+  /** @internal */
   handlers = {
     socket: [],
     get: [],
@@ -1568,6 +1571,7 @@ var Router = class _Router {
   // Registers one route: bakes the current middleware + the route's own
   // functions into a single flat `fns` list. A plain options object may sit
   // between the path and the handlers, and it's pulled out here.
+  /** @internal */
   handle(method, ...args) {
     const path = typeof args[0] === "string" ? args.shift() : "*";
     const options = isPlain(args[0]) ? args.shift() : {};
@@ -2698,7 +2702,12 @@ function createWebsocket(sockets, handlers) {
   const run2 = (event, socket, body) => {
     const routes = handlers.socket?.filter((r2) => r2.path === event) ?? [];
     const user = socket.user ?? socket.data?.user;
-    const ctx = { socket, sockets, body, user };
+    const ctx = {
+      socket,
+      sockets,
+      body,
+      user
+    };
     for (const route of routes) {
       for (const fn of route.fns) {
         (async () => fn(ctx))().catch((error) => {
@@ -2845,6 +2854,7 @@ var getPkg = () => pkgProm ??= import("fs/promises").then((fsp) => fsp.readFile(
 var generateOpenApiPaths = async (handlers, specPath) => {
   const paths = {};
   for (const [method, routes] of Object.entries(handlers)) {
+    if (method === "socket") continue;
     for (const route of routes) {
       const path = route.path;
       const meta2 = route.options ?? {};
@@ -3006,23 +3016,6 @@ function preflight(ctx) {
   );
   if (handled) return;
   return status(204).send();
-}
-
-// src/middle/timer.ts
-var createTime = () => {
-  const times2 = [["init", performance.now()]];
-  const time = (name) => times2.push([name, performance.now()]);
-  time.times = times2;
-  time.headers = () => {
-    const r2 = (t) => Math.round(t);
-    const times3 = time.times;
-    const timing = times3.slice(1).map(([name, time2], i) => `${name};dur=${r2(time2 - times3[i][1])}`).join(", ");
-    return timing;
-  };
-  return time;
-};
-function timer(ctx) {
-  ctx.time = createTime();
 }
 
 // src/auth/socketUser.ts
@@ -3605,6 +3598,20 @@ function parseCookies(cookies2) {
   );
 }
 
+// src/middle/timer.ts
+function createTime() {
+  const times2 = [["init", performance.now()]];
+  const time = (name) => times2.push([name, performance.now()]);
+  time.times = times2;
+  time.headers = () => {
+    const r2 = (t) => Math.round(t);
+    const times3 = time.times;
+    const timing = times3.slice(1).map(([name, time2], i) => `${name};dur=${r2(time2 - times3[i][1])}`).join(", ");
+    return timing;
+  };
+  return time;
+}
+
 // src/context/createContext.ts
 var PLATFORM_IP = {
   cloudflare: "cf-connecting-ip",
@@ -3643,6 +3650,7 @@ function createContext(app, {
     cookies: cookies2,
     signal,
     init,
+    time: createTime(),
     app,
     ip: clientIp(headers2, { remoteAddress, trustProxy, platformHeader })
   };
@@ -3755,7 +3763,7 @@ async function finalize(out, ctx) {
       clearCookie(stale, ctx.app.settings.auth?.domain)
     );
   }
-  if (ctx.time && ctx.time.times.length > 1) {
+  if (ctx.time.times.length > 1) {
     out.headers.set("Server-Timing", ctx.time.headers());
   }
   return out;
@@ -4346,11 +4354,14 @@ function ServerTest(app) {
 // src/index.ts
 import { default as default2 } from "bucket";
 var Server = class extends Router {
+  /** @internal */
   platform;
+  /** @internal */
   sockets;
+  /** @internal */
   websocket;
   port;
-  // Read by Bun, which refuses bodies over 128mb before our own limits run
+  /** @internal Read by Bun, which refuses bodies over 128mb before our own limits run */
   maxRequestBodySize = Number.MAX_SAFE_INTEGER;
   constructor(options = {}) {
     super();
@@ -4367,7 +4378,6 @@ var Server = class extends Router {
       warnIfUnserved();
     }
     const app = this;
-    app.use(timer);
     if (this.settings.cors) app.use(preflight);
     app.use(assets);
     if (this.settings.auth) {

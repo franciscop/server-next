@@ -7,6 +7,7 @@ import type {
   AuthConfig,
   AuthMeta,
   AuthProfile,
+  AuthUser,
   Context,
   Cookie,
   Strategy,
@@ -183,7 +184,7 @@ const publicProfile = ({
   name,
   username,
   avatar,
-}: AuthProfile) => ({
+}: AuthProfile): AuthUser => ({
   id,
   provider,
   email,

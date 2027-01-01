@@ -23,6 +23,13 @@ export type AuthProfile = {
   raw: Record<string, any>;
 };
 
+// The profile as `ctx.user`, without a database. It is signed into a credential
+// that the browser can read, so the tokens and the raw response stay out.
+export type AuthUser = Omit<
+  AuthProfile,
+  "accessToken" | "refreshToken" | "raw"
+>;
+
 // What the credential itself asserts, with no lookup behind it. Present
 // whenever a credential we can read authenticated the request, so absent for
 // the function and library shapes, where there is nothing of ours to parse.
@@ -64,7 +71,7 @@ export type RedirectOption =
   string | ((user: any, ctx: Context) => Awaitable<string>) | RedirectTargets;
 
 // A login flow we run: the routes are mounted here, the credential is ours
-export type AuthConfig<U = AuthProfile> = {
+export type AuthConfig<U = AuthUser> = {
   // Optional: without any, your own routes sign people in with `login()`
   providers?:
     string | readonly string[] | Record<string, string | ProviderOptions>;
@@ -125,6 +132,17 @@ export type InstanceUser<I> = I extends {
 
 // Request in, user out, for a credential we did not mint
 export type AuthFunction<U = any> = (ctx: Context<any>) => Awaitable<U>;
+
+// The names of `VENDORS`, whose users are the claims of their token
+type VendorName = "clerk" | "firebase" | "gcip" | "supabase";
+
+// The user of the string form. A plain `string`, like one from the environment,
+// could be any of them, so its fields are left open
+export type StringUser<T extends string> = string extends T
+  ? Record<string, any>
+  : T extends `${string}:${VendorName}`
+    ? AuthClaims
+    : AuthUser;
 
 // The string form is `<strategy>:<provider>` and takes no callbacks, so there
 // is no database: the profile itself is signed into the credential.

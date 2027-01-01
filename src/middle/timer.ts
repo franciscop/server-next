@@ -1,12 +1,10 @@
-import type { Context } from "..";
-
 export type Time = {
   (name: string): void;
   times: [string, number][];
   headers: () => string;
 };
 
-export const createTime = () => {
+export default function createTime(): Time {
   const times: [string, number][] = [["init", performance.now()]];
   const time = (name: string) => times.push([name, performance.now()]);
   time.times = times;
@@ -20,8 +18,4 @@ export const createTime = () => {
     return timing;
   };
   return time;
-};
-
-export default function timer(ctx: Partial<Context>): void {
-  (ctx as any).time = createTime();
 }

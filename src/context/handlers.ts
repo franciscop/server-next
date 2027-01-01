@@ -1,6 +1,7 @@
 import devLog from "../boot/devLog";
 import type { IncomingMessage } from "node:http";
-import type { BunEnv, Server } from "..";
+import type { Server } from "..";
+import type { BunEnv } from "../types";
 import socketUser from "../auth/socketUser";
 import handleRequest from "../pipeline/handleRequest";
 import parseCookies from "../http/parseCookies";

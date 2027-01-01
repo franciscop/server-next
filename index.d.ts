@@ -3,7 +3,7 @@
 import { default as bucket } from "bucket";
 import { Readable } from "node:stream";
 
-export type StandardIssue = {
+type StandardIssue = {
   readonly message: string;
   readonly path?:
     | readonly (
@@ -14,7 +14,7 @@ export type StandardIssue = {
       )[]
     | undefined;
 };
-export interface StandardSchemaV1<Input = unknown, Output = Input> {
+interface StandardSchemaV1<Input = unknown, Output = Input> {
   readonly "~standard": {
     readonly version: 1;
     readonly vendor: string;
@@ -43,7 +43,7 @@ export interface StandardSchemaV1<Input = unknown, Output = Input> {
       | undefined;
   };
 }
-export type SchemaOutput<S, Fallback> = [S] extends [
+type SchemaOutput<S, Fallback> = [S] extends [
   StandardSchemaV1<any, infer Output>,
 ]
   ? Output
@@ -76,10 +76,11 @@ declare class ServerError extends Error {
   ): Record<string, ExtendError>;
 }
 declare const TypedServerError: typeof ServerError & ServerErrorConstructor;
+type TypedServerError = ServerError;
 declare global {
   var env: Record<string, string | undefined>;
 }
-export type FileInfo = {
+type FileInfo = {
   size: number;
   type: string | null;
   modified: Date;
@@ -114,7 +115,7 @@ export type Bucket = {
   ): Promise<BucketFile>;
   folder?(prefix: string): Bucket;
 };
-export type UploadValidate = (ctx: Context) => boolean | Promise<boolean>;
+type UploadValidate = (ctx: Context) => boolean | Promise<boolean>;
 type LimitOptions = {
   maxFileSize?: number | string;
   maxTotalSize?: number | string;
@@ -133,7 +134,7 @@ export type UploadedFile = {
   type: string;
   size: number;
 };
-export type CorsSettings = {
+type CorsSettings = {
   origin: string | boolean;
   methods: string;
   headers: string;
@@ -162,7 +163,7 @@ export type SecurityOptions = {
   corp?: string | false;
   permissionsPolicy?: string | false;
 };
-export type SecuritySettings = {
+type SecuritySettings = {
   trustProxy: TrustProxy;
   csrf: boolean;
   traversalProtection: boolean;
@@ -171,13 +172,13 @@ export type SecuritySettings = {
   headers: Record<string, string>;
   hsts: string | null;
 };
-export type Time = {
+type Time = {
   (name: string): void;
   times: [string, number][];
   headers: () => string;
 };
 type Awaitable<T> = T | Promise<T>;
-export type Strategy = "session" | "cookie" | "token" | "jwt";
+type Strategy = "session" | "cookie" | "token" | "jwt";
 export type AuthProfile = {
   provider: string;
   id: string;
@@ -190,6 +191,10 @@ export type AuthProfile = {
   refreshToken?: string;
   raw: Record<string, any>;
 };
+export type AuthUser = Omit<
+  AuthProfile,
+  "accessToken" | "refreshToken" | "raw"
+>;
 export type AuthMeta = {
   id?: string;
   issuedAt: Date;
@@ -200,20 +205,20 @@ export type AuthMeta = {
 export type AuthClaims = {
   sub: string;
 } & Record<string, any>;
-export type ProviderOptions = {
+type ProviderOptions = {
   clientId?: string;
   clientSecret?: string;
   scopes?: string | string[];
   issuer?: string;
 } & Record<string, any>;
-export type RedirectTargets = {
+type RedirectTargets = {
   login?: string | ((user: any, ctx: Context) => Awaitable<string>);
   logout?: string;
   error?: string;
 };
-export type RedirectOption =
+type RedirectOption =
   string | ((user: any, ctx: Context) => Awaitable<string>) | RedirectTargets;
-export type AuthConfig<U = AuthProfile> = {
+export type AuthConfig<U = AuthUser> = {
   providers?:
     string | readonly string[] | Record<string, string | ProviderOptions>;
   strategy?: Strategy;
@@ -235,7 +240,7 @@ export type AuthVerify<U = AuthClaims> = {
   audienceClaim?: string | readonly string[];
   getUser?: (id: string, ctx: Context) => Awaitable<U>;
 };
-export type AuthInstance = {
+type AuthInstance = {
   handler: (request: Request) => Awaitable<Response>;
   api: {
     getSession: (context: { headers: Headers }) => Promise<any>;
@@ -244,7 +249,7 @@ export type AuthInstance = {
     basePath?: string;
   } & Record<string, any>;
 };
-export type InstanceUser<I> = I extends {
+type InstanceUser<I> = I extends {
   api: {
     getSession: (...args: any[]) => infer R;
   };
@@ -255,15 +260,21 @@ export type InstanceUser<I> = I extends {
     ? U
     : Record<string, any>
   : Record<string, any>;
-export type AuthFunction<U = any> = (ctx: Context<any>) => Awaitable<U>;
-export type AuthOption =
+type AuthFunction<U = any> = (ctx: Context<any>) => Awaitable<U>;
+type VendorName = "clerk" | "firebase" | "gcip" | "supabase";
+type StringUser<T extends string> = string extends T
+  ? Record<string, any>
+  : T extends `${string}:${VendorName}`
+    ? AuthClaims
+    : AuthUser;
+type AuthOption =
   string | AuthFunction | AuthConfig<any> | AuthVerify<any> | AuthInstance;
 type AuthContext = Pick<
   Context,
   "options" | "headers" | "cookies" | "platform" | "app"
 > &
   Partial<Pick<Context, "auth">>;
-export type AuthEntry = {
+type AuthEntry = {
   name: string;
   user: (ctx: AuthContext) => Promise<any>;
   domain?: string;
@@ -277,20 +288,20 @@ export type AuthEntry = {
     cookie?: Cookie;
   }>;
 };
-export type AuthSettings = AuthEntry;
+type AuthSettings = AuthEntry;
 type HeaderMap = Record<string, string | string[]>;
-export type SseSend = {
+type SseSend = {
   (data: unknown): void;
   (event: string, data: unknown): void;
 };
-export type SseStart = (
+type SseStart = (
   send: SseSend,
   close: () => void,
 ) => void | (() => unknown) | Promise<void | (() => unknown)>;
 type CookieOptions = string | string[] | Cookie | Cookie[] | null;
 type SendBody =
   | SerializableValue
-  | JSX.Element
+  | (() => string)
   | Uint8Array
   | ReadableStream
   | Readable
@@ -364,7 +375,7 @@ export type Cookie = {
   secure?: boolean;
   sameSite?: "Strict" | "Lax" | "None";
 };
-export type ExtractPathParams<Path extends string> =
+type ExtractPathParams<Path extends string> =
   Path extends `${string}:${infer Param}(${infer Type})?/${infer Rest}`
     ? `${Param}:${Type}?` | ExtractPathParams<`/${Rest}`>
     : Path extends `${string}:${infer Param}(${infer Type})?`
@@ -382,15 +393,15 @@ export type ExtractPathParams<Path extends string> =
                 : Path extends `${string}:${infer Param}`
                   ? Param
                   : never;
-export type ParamTypeMap = {
+type ParamTypeMap = {
   string: string;
   number: number;
   date: Date;
 };
-export type InferParamType<T extends string> = T extends keyof ParamTypeMap
+type InferParamType<T extends string> = T extends keyof ParamTypeMap
   ? ParamTypeMap[T]
   : string;
-export type ParamsToObject<Params extends string> = {
+type ParamsToObject<Params extends string> = {
   [
     K in Params as K extends `${infer Key}:${infer _Type}?`
       ? Key
@@ -407,7 +418,7 @@ export type ParamsToObject<Params extends string> = {
         ? string | undefined
         : string;
 };
-export type PathToParams<Path extends string> = ParamsToObject<
+type PathToParams<Path extends string> = ParamsToObject<
   ExtractPathParams<Path>
 >;
 type Reply$1 = ReturnType<typeof status$1>;
@@ -422,9 +433,9 @@ export type ContextTypes = {
 type Field<C, K extends keyof ContextTypes, Fallback> = K extends keyof C
   ? SchemaOutput<C[K], C[K]>
   : Fallback;
-export type Parser = "auto" | "raw" | "stream";
-export type CacheOption = string | number | false;
-export type RouteOpenapi = {
+type Parser = "auto" | "raw" | "stream";
+type CacheOption = string | number | false;
+type RouteOpenapi = {
   tags?: string | string[];
   title?: string;
   description?: string;
@@ -440,15 +451,8 @@ export type RouteOptions = {
   rateLimit?: string | false;
   uploads?: string | Bucket | UploadOptions | false;
 };
-export type Route = {
-  path: string;
-  options: Omit<RouteOptions, "uploads"> & {
-    uploads?: Settings["uploads"];
-  };
-  fns: Middleware[];
-};
-export type BasicValue = string | number | boolean | null;
-export type SerializableValue =
+type BasicValue = string | number | boolean | null;
+type SerializableValue =
   | BasicValue
   | {
       [key: string]: SerializableValue | undefined;
@@ -485,7 +489,7 @@ export type Options<A = AuthOption> = {
   cache?: CacheOption;
   rateLimit?: string | false;
 };
-export type Settings = {
+type Settings = {
   port: number;
   secrets: string[];
   public?: Bucket;
@@ -511,12 +515,12 @@ export type Settings = {
   cache?: CacheOption;
   rateLimit?: string | false;
 };
-export type Platform = {
+type Platform = {
   provider: string | null;
   runtime: string | null;
   production: boolean;
 };
-export type BunEnv = Record<string, string> & {
+type BunEnv = Record<string, string> & {
   upgrade?: (
     req: Request,
     options?: {
@@ -542,9 +546,7 @@ export type Context<C extends ContextTypes = {}> = {
   };
   options: Settings;
   platform: Platform;
-  time?: Time;
-  socket?: WebSocket;
-  sockets?: WebSocket[];
+  time: Time;
   user?: Field<C, "user", Record<string, any>>;
   auth?: AuthMeta;
   init: number;
@@ -557,7 +559,7 @@ export type Context<C extends ContextTypes = {}> = {
       body?: SerializableValue | Buffer | ReadableStream;
     }) &
   ContextExtension;
-export type InlineReply =
+type InlineReply =
   | Response
   | Reply$1
   | BucketFile
@@ -566,9 +568,13 @@ export type InlineReply =
       headers?: Headers;
     }
   | SerializableValue
-  | JSX.Element
+  | (() => string)
   | Buffer
   | ReadableStream;
+export type SocketContext<C extends ContextTypes = {}> = {
+  socket: WebSocket;
+  sockets: WebSocket[];
+} & Pick<Context<C>, "user">;
 export type Middleware<C extends ContextTypes = {}> = (
   ctx: Context<C>,
 ) => InlineReply | void | Promise<InlineReply | void>;
@@ -600,15 +606,17 @@ type Exact<RO> = RouteOptions & {
   [K in Exclude<keyof RO, keyof RouteOptions>]: never;
 };
 declare class Router<C extends ContextTypes = {}> {
-  protected settings?: Settings;
-  middleware: Middleware[];
-  handlers: Record<Method, Route[]>;
-  handle(method: Method, ...args: any[]): this;
-  socket<Path extends string>(path: Path, ...middleware: Mids<C, Path>): this;
-  socket<Path extends string, RO extends Exact<RO>>(
-    path: Path,
-    options: RO,
-    ...middleware: Mids<C, Path, RO>
+  socket(
+    event: "message",
+    ...fns: ((
+      ctx: SocketContext<C> & {
+        body: string | Buffer;
+      },
+    ) => unknown)[]
+  ): this;
+  socket(
+    event: "open" | "close",
+    ...fns: ((ctx: SocketContext<C>) => unknown)[]
   ): this;
   get<Path extends string>(path: Path, ...middleware: Mids<C, Path>): this;
   get(...middleware: Fn<C>[]): this;
@@ -700,12 +708,7 @@ export declare class ValidationError extends TypedServerError {
   );
 }
 export declare class Server<C extends ContextTypes = {}> extends Router<C> {
-  settings: Settings;
-  platform: Platform;
-  sockets: WebSocket[];
-  websocket: any;
   port?: number;
-  maxRequestBodySize: number;
   constructor(options?: Options);
   fetch: (req: Request, env?: BunEnv) => Promise<Response>;
   test: () => {
@@ -886,19 +889,28 @@ export declare class Server<C extends ContextTypes = {}> extends Router<C> {
     clear: () => void;
   };
 }
-declare function server<U = AuthProfile>(
+declare function server<P>(
+  options: Omit<Options, "auth"> & {
+    auth: AuthConfig<any> & {
+      toPublicUser: (user: any) => P;
+    };
+  },
+): Server<{
+  user: NonNullable<Awaited<P>>;
+}>;
+declare function server<U = AuthUser>(
   options: Omit<Options, "auth"> & {
     auth: AuthConfig<U>;
   },
 ): Server<{
   user: NonNullable<U>;
 }>;
-declare function server(
+declare function server<T extends string>(
   options: Omit<Options, "auth"> & {
-    auth: string;
+    auth: T;
   },
 ): Server<{
-  user: AuthProfile;
+  user: StringUser<T>;
 }>;
 declare function server<U = AuthClaims>(
   options: Omit<Options, "auth"> & {

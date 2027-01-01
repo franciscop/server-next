@@ -1,4 +1,5 @@
-import type { Context, Route, Server } from "..";
+import type { Context, Server } from "..";
+import type { Route } from "../types";
 import ServerError from "../errors";
 import { parse } from "../util/duration";
 import setIfAbsent from "./setIfAbsent";

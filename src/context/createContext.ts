@@ -6,6 +6,7 @@ import forwarded from "../http/forwarded";
 import normalizePath from "../http/normalizePath";
 import parseCookies from "../http/parseCookies";
 import parseHeaders from "../http/parseHeaders";
+import createTime from "../middle/timer";
 
 // Runtimes with no socket: the edge is the only thing that can reach the app,
 // so the header it sets is the client address. Read only on that platform,
@@ -73,6 +74,7 @@ export default function createContext(
     cookies,
     signal,
     init,
+    time: createTime(),
     app,
     ip: clientIp(headers, { remoteAddress, trustProxy, platformHeader }),
   };

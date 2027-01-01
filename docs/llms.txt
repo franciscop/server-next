@@ -154,7 +154,7 @@ https://server-js.com/documentation/context
 | `ctx.signal` | `AbortSignal` | Aborts when the client disconnects. https://server-js.com/documentation/context#ctxsignal |
 | `ctx.options` | `Settings` | Resolved config for this request |
 | `ctx.platform` | `{ provider, runtime, production }` | https://server-js.com/documentation/context#ctxplatform |
-| `ctx.time` | object | Server-Timing marks. https://server-js.com/documentation/context#ctxtime |
+| `ctx.time(name)` | function | Server-Timing marks. https://server-js.com/documentation/context#ctxtime |
 | `ctx.socket` / `ctx.sockets` | `WebSocket` | Inside `.socket()` handlers only |
 | `ctx.app` | `Server` | The server itself |
 

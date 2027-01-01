@@ -1,11 +1,8 @@
 import { type } from "arktype";
 import * as v from "valibot";
 import { z } from "zod";
-import server, {
-  status,
-  ValidationError,
-  type StandardSchemaV1,
-} from "../index";
+import server, { status, ValidationError } from "../index";
+import type { StandardSchemaV1 } from "../types";
 
 // Any object with `~standard` is a Standard Schema; these stubs prove the
 // protocol alone is enough, with no library involved.

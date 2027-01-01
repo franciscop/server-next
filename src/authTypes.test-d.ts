@@ -45,7 +45,40 @@ server({ auth: "cookie:github" }).get("/me", (ctx) => {
   const email: string | undefined = ctx.user?.email;
   // @ts-expect-error the profile has no `role`
   ctx.user?.role;
+  // @ts-expect-error the credential never holds the tokens, only `onLogin` gets them
+  ctx.user?.accessToken;
   return { email };
+});
+
+// What `toPublicUser` signs is what comes back, not the whole user
+server({
+  auth: {
+    providers: "github",
+    strategy: "cookie",
+    onLogin: async (profile) => (await db.users.upsert(profile)).id,
+    getUser: (id) => db.users.find(id),
+    toPublicUser: (user) => ({ id: String(user.id), nick: "ada" }),
+  },
+}).get("/me", (ctx) => {
+  const nick: string | undefined = ctx.user?.nick;
+  // @ts-expect-error `role` was not signed
+  ctx.user?.role;
+  return { nick };
+});
+
+// From the environment it could be either, so any field is allowed
+declare const AUTH: string;
+server({ auth: AUTH }).get("/me", (ctx) => {
+  const sub: string | undefined = ctx.user?.sub;
+  const email: string | undefined = ctx.user?.email;
+  return { sub, email };
+});
+
+// A vendor's token gives its claims, not a profile
+server({ auth: "jwt:clerk" }).get("/me", (ctx) => {
+  const sub: string | undefined = ctx.user?.sub;
+  const org: string | undefined = ctx.user?.org_id;
+  return { sub, org };
 });
 
 // 3. Checking a token minted elsewhere: claims by default...

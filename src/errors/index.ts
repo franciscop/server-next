@@ -265,4 +265,6 @@ ServerError.extend({
 // Tell TypeScript that the class matches the interface
 const TypedServerError = ServerError as typeof ServerError &
   ServerErrorConstructor;
+// So that it also works as a type, like `error: ServerError`
+type TypedServerError = ServerError;
 export default TypedServerError;

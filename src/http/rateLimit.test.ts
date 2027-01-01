@@ -28,9 +28,9 @@ describe("parseRateLimit", () => {
   });
 
   it("refuses one on a socket", () => {
-    expect(() => router().socket("message", { rateLimit: "5/m" }, ok)).toThrow(
-      /Sockets are not requests/,
-    );
+    expect(() =>
+      (router() as any).socket("message", { rateLimit: "5/m" }, ok),
+    ).toThrow(/Sockets are not requests/);
   });
 });
 

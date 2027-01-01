@@ -1,4 +1,5 @@
-import type { CacheOption, Context } from "..";
+import type { Context } from "..";
+import type { CacheOption } from "../types";
 import { parse } from "../util/duration";
 import { toClear } from "./createCookies";
 import etag, { fileTagged, hasTag } from "./etag";

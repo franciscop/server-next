@@ -1,13 +1,6 @@
 # Roadmap to 1.0
 
-Steps 3 and 4 are needed for 1.0, in order. Sizes: S, M, L.
-
-## 3. The API to keep
-
-- [ ] **`ctx.user` types (M).** Wrong for `jwt:clerk`, for `toPublicUser`, and for the fields that are not kept. See [user metadata](./user-metadata.md).
-- [ ] **Socket types (M).** `ctx.url` and `ctx.headers` have types but do not exist, and any event name is accepted.
-- [ ] **Other types (M).** Handlers can return anything, the published types need a global `JSX`, `ServerError` is not usable as a type, and `ctx.time` is optional.
-- [ ] **Smaller public surface (M).** Hide internal types and `Server` fields, and `globalThis.env`.
+Step 4 is needed for 1.0. Sizes: S, M, L.
 
 ## 4. Release
 
@@ -26,7 +19,7 @@ These add to the API or fix details, so they can wait.
 - [Paths for WebSockets](./socket-paths.md), to have rooms.
 - Login options for the page of the provider, like `prompt` or `allow_signup`.
 - An option to check the `Origin` of WebSockets.
-- Invalid OpenAPI output for sockets, dates and optional params.
+- Invalid OpenAPI output for dates and optional params.
 - Bodies in `raw` mode and uploads to slow storage use more memory than needed.
 - A wrong `Host` header is a 500 instead of a 400.
 - Form fields named like `constructor` arrive as arrays.
