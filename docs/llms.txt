@@ -115,7 +115,7 @@ https://server-js.com/documentation/options#optionsuploads
 | `maxFiles` | `number` | `100` | Per request (`413`) |
 | `minFileSize` | `number \| string` | none | Checked after the write, file removed (`400`) |
 | `fileType` | `string \| string[]` | none | Extensions (`.jpg`), MIME types (`image/jpeg`), bare names (`csv`), wildcards (`image/*`). Checked against the stored type (`415`) |
-| `validate` | `(ctx) => boolean` | none | Runs before the body is read, with the rest of `ctx` ready (user, params, headers). `true` allows, `false` refuses with `403`; throw for your own error |
+| `validate` | `(ctx) => boolean` | none | Runs before the body is read, with the rest of `ctx` ready (user, params, headers). `true` allows, `false` refuses with `403`; throw for your own error. The form is not read yet, so send a CAPTCHA token in a header |
 
 Stored files are named by the server: a random key plus the extension of the
 type they are stored as. That type is what the bytes are when the format has a
@@ -124,10 +124,11 @@ kept as `ctx.body.<field>.name` and never reaches the bucket.
 
 ### security
 
-`{ trustProxy, frameGuard, noSniff, referrerPolicy, hsts,
+`{ trustProxy, frameGuard, noSniff, referrerPolicy, hsts, etag,
 csrf, traversalProtection, maxBodySize, csp, coop, corp, permissionsPolicy }`.
 `csrf` (default `true`) refuses with a `403` what is not `GET`, `HEAD` or
 `OPTIONS` when a browser sends it from another origin not in `cors`.
+`etag` (default `true`) adds an `ETag` to answer `304` when nothing changed.
 `maxBodySize` (default `'1mb'`) caps only buffered bytes; uploaded files stream
 and follow the `uploads` limits instead. `trustProxy` (`boolean | string`,
 default `true`) believes `x-forwarded-*` for `ctx.ip` and `ctx.url` only when
@@ -215,7 +216,10 @@ https://server-js.com/documentation/concepts#authorization
 
 String form is `'<strategy>:<name>'` (`'cookie:github'`, `'jwt:clerk'`).
 Object form takes `{ providers, strategy, expires, onLogin, getUser,
-toPublicUser, onLogout, redirect }`. `onLogin` receives `profile.email`, which
+toPublicUser, onLogout, redirect, domain }`; `domain` shares the login between
+subdomains. To check the tokens of another service: `{ issuer, audience,
+audienceClaim, cookie, getUser }`, where `audienceClaim` is the claim to read
+instead of `aud`. `onLogin` receives `profile.email`, which
 some providers never give (`reddit`, `tiktok`, `strava`...): use
 `profile.provider` and `profile.id` with those. For email and password, leave out
 `providers` and end your own route with `return login(user.id, { name })`.
@@ -260,5 +264,6 @@ https://server-js.com/documentation/concepts
 - https://server-js.com/documentation/testing
 - https://server-js.com/documentation/concepts
 - https://server-js.com/documentation/errors
+- https://server-js.com/documentation/deployment
 - https://server-js.com/documentation/faq
 - https://server-js.com/tutorials

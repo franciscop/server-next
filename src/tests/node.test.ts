@@ -32,6 +32,39 @@ describe.skipIf(!Bun.which("node"))("on real Node", () => {
 
   afterAll(() => rm(dir, { recursive: true, force: true }));
 
+  it("reads the params, the query and the body", () => {
+    const sent = { id: 5, query: { a: "b" }, body: { name: "Ana" } };
+    expect(out.json).toEqual(sent);
+    expect(out.badJson).toBe(400);
+    expect(out.tooLarge).toEqual(Array(10).fill(413));
+  });
+
+  it("stores the uploaded files", () => {
+    const upload = { title: "Hi", name: "a.txt", stored: "file content" };
+    expect(out.upload).toEqual(upload);
+  });
+
+  it("serves the public files, whole or in parts", () => {
+    expect(out.file).toEqual({ status: 200, text: "hello world" });
+    expect(out.range).toEqual({ status: 206, text: "world" });
+    expect(out.missing).toBe(404);
+  });
+
+  it("hides the details of an error", () => {
+    expect(out.boom).toEqual({ status: 500, text: "Server Error" });
+  });
+
+  it("reads and sends cookies", () => {
+    expect(out.cookies).toEqual({ received: { a: "1" }, sent: 1 });
+  });
+
+  it("sends events, and answers a WebSocket", () => {
+    expect(out.events).toStartWith(
+      'data: one\n\nevent: named\ndata: {"two":2}\n\n',
+    );
+    expect(out.message).toBe("hi back");
+  });
+
   it("sends a Response.redirect(), with our headers on it", () => {
     expect(out.redirect).toEqual({
       status: 302,

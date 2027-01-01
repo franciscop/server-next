@@ -75,7 +75,7 @@ const multipart = (files) => {
 // The links are GETs, but most of these errors need a body, so the app asks
 // itself and hands back whatever it answered. No network, no second server.
 const ask = (ctx, path, { body, headers }) =>
-  app.fetch(
+  ctx.app.fetch(
     new Request(`${ctx.url.origin}${path}`, {
       method: "POST",
       body,

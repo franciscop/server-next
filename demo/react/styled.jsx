@@ -1,4 +1,4 @@
-import createId from "../../src/helpers/createId";
+import createId from "../../src/util/createId";
 
 const tag = (strings, values, props) => {
   let str = strings[0];

@@ -17,14 +17,15 @@ SECRETS=a-long-random-string  # signs the session cookie
 ```
 
 ```js
-import server from "@server/next";
+import server, { type } from "@server/next";
+
+const link = '<a href="/auth/login/github">Sign in with GitHub</a>';
 
 export default server({ auth: 'cookie:github' })
-  .get('/', (ctx) =>
-    ctx.user
-      ? `Hi ${ctx.user.name}`
-      : '<a href="/auth/login/github">Sign in with GitHub</a>',
-  );
+  .get('/', (ctx) => {
+    if (!ctx.user) return type('html').send(link);
+    return `Hi ${ctx.user.name}`;
+  });
 ```
 
 In development that is all you need: the profile is signed into the cookie, so there is nothing to store and nothing to configure.

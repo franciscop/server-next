@@ -1,7 +1,7 @@
 {
   "name": "inference",
   "version": "0.0.1",
-  "main": "index.js",
+  "main": "index.ts",
   "scripts": {
     "dev": "bun --hot .",
     "start": "bun ."
@@ -9,8 +9,5 @@
   "keywords": [],
   "author": "Francisco Presencia <public@francisco.io> (https://francisco.io/)",
   "license": "MIT",
-  "description": "",
-  "dependencies": {
-    "axios": "^1.7.9"
-  }
+  "description": ""
 }

@@ -21,6 +21,9 @@
     "lint": "oxlint src --ignore-pattern \"*.test-d.ts\" && tsc --noEmit",
     "test": "bun test src demo"
   },
+  "engines": {
+    "node": ">=24"
+  },
   "main": "index.js",
   "type": "module",
   "types": "index.d.ts",
@@ -61,6 +64,7 @@
       "Testing": "docs/6. Testing.md",
       "Concepts": "docs/7. Concepts.md",
       "Errors": "docs/8. Errors.md",
+      "Deployment": "docs/10. Deployment.md",
       "FAQ": "docs/9. FAQ.md"
     },
     "tutorials": "docs/tutorials"
@@ -68,6 +72,18 @@
   "dependencies": {
     "antarctic": "^1.0.1",
     "bucket": "^1.0.0"
+  },
+  "peerDependencies": {
+    "@valibot/to-json-schema": "^1.0.0",
+    "zod": "^3.24.0 || ^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@valibot/to-json-schema": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@endosome/dts-bundle-generator": "9.6.0",

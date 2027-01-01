@@ -4,16 +4,13 @@ Step 4 is needed for 1.0. Sizes: S, M, L.
 
 ## 4. Release
 
-- [ ] **CI on Node and Workers (M).** The demos also test the committed `index.js`, which can be older than `src`.
-- [ ] **Demos (M).** `react`, `errors` and `inference` are broken, and the plain JS ones do not start on Node.
-- [ ] **Docs (M).** Deployment, coming from Express, and a changelog. The first example of the second tutorial shows its link as text, and `llms.txt` is missing options. The migration guide calls this version 2.x, and `uploads.validate` cannot see a CAPTCHA sent in the form.
-- [ ] **`package.json` (S).** Add `engines`, and `zod` and `@valibot/to-json-schema` as optional peers.
 - [ ] **Release candidate.** Run it in real sites on Bun and Node, with a real storage provider, before 1.0.
 
 ## After 1.0
 
 These add to the API or fix details, so they can wait.
 
+- Tests in the Workers and Netlify runtimes, and demos that start on Node.
 - [Hook arrays and plugins](./plugins.md), and [route guards](./route-guards.md).
 - [A shared store for `rateLimit`](./rate-limit.md), for several servers.
 - [Paths for WebSockets](./socket-paths.md), to have rooms.

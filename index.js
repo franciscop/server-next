@@ -4235,6 +4235,7 @@ var Node = async (app) => {
   const server2 = http.createServer(
     async (request, response) => {
       const controller = new AbortController();
+      response.on("finish", () => request.resume());
       response.on("close", () => {
         if (!response.writableFinished) controller.abort();
       });
@@ -4251,7 +4252,9 @@ var Node = async (app) => {
           remoteAddress: request.socket.remoteAddress || "",
           // Pull-based, so nothing leaves the socket until resolveBody reads
           // it. A GET or HEAD has none, as with a standard Request.
-          body: /^(GET|HEAD)$/i.test(request.method || "GET") ? null : ReadableStream.from(request)
+          body: /^(GET|HEAD)$/i.test(request.method || "GET") ? null : ReadableStream.from(
+            request.iterator({ destroyOnReturn: false })
+          )
         };
         out = await handleRequest(app, reqInfo);
       } catch (error) {

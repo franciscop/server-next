@@ -1,10 +1,17 @@
 // Runs on real Node, started by node.test.ts with the path of a fresh bundle.
 // It prints what each request got back, as JSON.
+import fs from "node:fs/promises";
 import http from "node:http";
 import net from "node:net";
+import path from "node:path";
 import zlib from "node:zlib";
 
-const { default: server } = await import(process.argv[2]);
+const { default: server, cookies, sse } = await import(process.argv[2]);
+
+const dir = path.dirname(process.argv[2]);
+await fs.mkdir(`${dir}/public`);
+await fs.writeFile(`${dir}/public/hello.txt`, "hello world");
+
 const TEXT = "hello ".repeat(2000);
 const ENCODE = {
   br: zlib.brotliCompressSync,
@@ -44,7 +51,28 @@ const getSession = async ({ headers }) => {
 const MB = 1024 ** 2;
 let pulled = 0;
 
-const app = server({ port, auth: { handler: echo, api: { getSession } } })
+const app = server({
+  port,
+  auth: { handler: echo, api: { getSession } },
+  public: `${dir}/public`,
+  uploads: `${dir}/uploads`,
+})
+  .post("/echo/:id(number)", (ctx) => ({
+    id: ctx.url.params.id,
+    query: ctx.url.query,
+    body: ctx.body,
+  }))
+  .get("/cookies", (ctx) => cookies("b", "2").json(ctx.cookies))
+  .get("/boom", () => {
+    throw new Error("secret details");
+  })
+  .get("/events", () =>
+    sse((send, close) => {
+      send("one");
+      send("named", { two: 2 });
+      close();
+    }),
+  )
   .get("/redirect", () => Response.redirect("https://example.com/"))
   .get("/proxy/:type", (ctx) =>
     fetch(`http://localhost:${upstreamPort}/${ctx.url.params.type}`),
@@ -57,7 +85,7 @@ const app = server({ port, auth: { handler: echo, api: { getSession } } })
     };
     return new Response(new ReadableStream({ pull }));
   })
-  .socket("message", (ctx) => JSON.parse(ctx.body));
+  .socket("message", (ctx) => ctx.socket.send(JSON.parse(ctx.body).text));
 
 const url = `http://localhost:${port}`;
 while (!(await fetch(url).catch(() => null))) {
@@ -65,6 +93,49 @@ while (!(await fetch(url).catch(() => null))) {
 }
 
 const out = {};
+const post = async (body, headers) => {
+  const res = await fetch(`${url}/echo/5?a=b`, {
+    method: "POST",
+    body,
+    headers,
+  });
+  return res.ok ? res.json() : res.status;
+};
+const json = { "content-type": "application/json" };
+out.json = await post('{"name":"Ana"}', json);
+out.badJson = await post("{", json);
+// Several, since what is left of each could block the connection for the next
+out.tooLarge = [];
+for (let i = 0; i < 10; i++) out.tooLarge.push(await post("x".repeat(2 * MB)));
+const form = new FormData();
+form.append("title", "Hi");
+form.append(
+  "file",
+  new File(["file content"], "a.txt", { type: "text/plain" }),
+);
+const { body } = await post(form);
+out.upload = {
+  title: body.title,
+  name: body.file.name,
+  stored: await fs.readFile(`${dir}/uploads/${body.file.path}`, "utf8"),
+};
+
+const get = async (pathname, headers) => {
+  const res = await fetch(url + pathname, { headers });
+  return { status: res.status, text: await res.text(), headers: res.headers };
+};
+const pick = ({ status, text }) => ({ status, text });
+out.file = pick(await get("/hello.txt"));
+out.range = pick(await get("/hello.txt", { range: "bytes=6-" }));
+out.missing = (await get("/nope")).status;
+out.boom = pick(await get("/boom"));
+out.events = (await get("/events")).text;
+const withCookies = await get("/cookies", { cookie: "a=1" });
+out.cookies = {
+  received: JSON.parse(withCookies.text),
+  sent: withCookies.headers.getSetCookie().length,
+};
+
 const redirect = await fetch(`${url}/redirect`, { redirect: "manual" });
 out.redirect = {
   status: redirect.status,
@@ -83,6 +154,9 @@ out.patch = await auth("PATCH", "data");
 
 const socket = new WebSocket(url.replace("http", "ws"));
 await new Promise((done) => (socket.onopen = done));
+const reply = new Promise((done) => (socket.onmessage = done));
+socket.send('{"text":"hi back"}');
+out.message = (await reply).data;
 socket.send("not json");
 await wait(100);
 out.afterBadMessage = (

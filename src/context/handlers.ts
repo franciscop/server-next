@@ -82,6 +82,9 @@ export const Node = async (app: Server<any>) => {
       // Abort `ctx.signal` when the client disconnects before the response is
       // done, so handlers can cancel upstream work (fetches, streams, queries)
       const controller = new AbortController();
+      // The rest of a body that was refused halfway has to be read, or it blocks
+      // the next request of the same connection
+      response.on("finish", () => request.resume());
       response.on("close", () => {
         if (!response.writableFinished) controller.abort();
       });
@@ -102,7 +105,9 @@ export const Node = async (app: Server<any>) => {
           // it. A GET or HEAD has none, as with a standard Request.
           body: /^(GET|HEAD)$/i.test(request.method || "GET")
             ? null
-            : (ReadableStream as unknown as StreamFrom).from(request),
+            : (ReadableStream as unknown as StreamFrom).from(
+                request.iterator({ destroyOnReturn: false }),
+              ),
         };
         out = await handleRequest(app, reqInfo);
       } catch (error) {

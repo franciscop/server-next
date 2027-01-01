@@ -59,7 +59,8 @@ describe("demos still run", () => {
         // A demo with its own dependencies only runs after an `npm install`
         // inside it, which a fresh checkout has not done. Anything else that
         // throws on import is the demo being broken, and fails.
-        if (!/Cannot find (module|package)/.test(String((error as Error).message))) {
+        // So is a file of ours that it imports and no longer exists.
+        if (!/Cannot find (module|package) ['"][^./]/.test(String((error as Error).message))) {
           throw error;
         }
         console.log(`  skipped ${name}: its own dependencies are not installed`);
@@ -80,4 +81,29 @@ describe("demos still run", () => {
       expect(body.startsWith("&lt;")).toBe(false);
     });
   }
+
+  it("errors shows each of its errors", async () => {
+    const app = (await import(resolve("demo/errors/index.jsx"))).default;
+    const statuses = {
+      "/teapot": 418,
+      "/upload": 413,
+      "/too-many": 413,
+      "/wrong-type": 415,
+      "/big-body": 413,
+      "/handled": 200,
+    };
+    for (const [path, status] of Object.entries(statuses)) {
+      const res = await app.fetch(new Request(`http://localhost${path}`));
+      expect(`${path} ${res.status}`).toBe(`${path} ${status}`);
+    }
+  });
+
+  it("inference answers its routes", async () => {
+    const app = (await import(resolve("demo/inference/index.ts"))).default;
+    const get = async (path: string) =>
+      (await app.fetch(new Request(`http://localhost${path}`))).text();
+    expect(await get("/pages/a")).toBe("Page A");
+    expect(await get("/users/25")).toBe("User 25");
+    expect(await get("/reports/2027-01-05T12:00")).toBe("Report of Tue Jan 05 2027");
+  });
 });
