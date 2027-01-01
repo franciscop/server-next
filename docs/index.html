@@ -511,10 +511,7 @@ export default server()
     >
   </div>
   <div>
-    <pre><code class="language-js">import server from "server";
-import { z } from "zod";
-
-const Book = z.object({
+    <pre><code class="language-js">const Book = z.object({
   title: z.string(),
   year: z.number(),
 });
