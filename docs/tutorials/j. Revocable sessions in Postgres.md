@@ -79,9 +79,7 @@ Worth wiring into a password change, an email change, or a "I think someone has 
 
 ## 5. Clean up
 
-Rows outlive the cookies pointing at them, so the table grows forever unless you prune it:
-
-Delete anything older than the credential's own lifetime, on a schedule. The credential itself expires after [`expires`](/documentation/authentication#expires), 30 days by default, so anything older than that window can never be presented again and is pure dead weight. Keep the two numbers in step, or you will either delete live sessions or keep useless ones.
+Rows outlive the cookies pointing at them, so the table grows forever unless you prune it. Delete anything older than the credential's own lifetime, on a schedule. The credential itself expires after [`expires`](/documentation/authentication#expires), 30 days by default, so anything older than that window can never be presented again and is pure dead weight. Keep the two numbers in step, or you will either delete live sessions or keep useless ones.
 
 ## Next steps
 

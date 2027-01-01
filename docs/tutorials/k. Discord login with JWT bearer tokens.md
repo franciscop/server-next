@@ -2,7 +2,7 @@
 
 A cookie is the right default when your server renders the pages: the browser attaches it on every navigation and nothing in your frontend has to think about it.
 
-That falls apart once the frontend is a separate app, or a phone. A React Native app has no cookie jar you control, and a single-page app on a different origin will not have your cookies sent for it. Those clients want to **hold the credential themselves** and attach it to each call, which is what the `jwt` strategy issues.
+That falls apart once the frontend is a separate app, or a phone. A React Native app has no cookie jar you control, and a single-page app on another domain will not have your cookies sent for it. Those clients want to **hold the credential themselves** and attach it to each call, which is what the `jwt` strategy issues.
 
 ## 1. Switch the strategy
 
@@ -87,7 +87,12 @@ That is also what the platforms recommend (`ASWebAuthenticationSession` on iOS, 
 A signed token cannot be taken back. Nothing is stored, so there is nothing to delete, and it stays valid until it expires. Keep that window short if it matters:
 
 ```js
-const auth = { ...auth, expires: '1h' };   // alongside the callbacks above
+const auth = {
+  providers: 'discord',
+  strategy: 'jwt',
+  expires: '1h',
+  // ...the callbacks above
+};
 ```
 
 If you need to end a session on demand, for a "sign out everywhere" button or after a security incident, use `session` or `token` instead, where the credential is an id you can delete. [Revocable sessions](/tutorials/j-revocable-sessions-in-postgres) covers that.

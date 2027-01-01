@@ -1,6 +1,6 @@
 # Protect an API with API keys
 
-Protect a machine-to-machine API with a shared secret key. No auth config needed, a three-line middleware does it.
+Protect a machine-to-machine API with a secret key that each caller sends in a header. We start with a single key, and then give each client their own.
 
 ## 1. The middleware
 
@@ -13,9 +13,10 @@ import server from "@server/next";
 const API_KEY = process.env.API_KEY;
 if (!API_KEY) throw new Error('Set the API_KEY environment variable');
 
+const hasKey = (ctx) => ctx.headers.authorization === `Bearer ${API_KEY}`;
+
 const requireKey = (ctx) => {
-  const [type, key] = String(ctx.headers.authorization || '').split(' ');
-  if (type !== 'Bearer' || key !== API_KEY) return 401;
+  if (!hasKey(ctx)) return 401;
 };
 ```
 
@@ -50,25 +51,20 @@ curl -H "Authorization: Bearer a-long-random-string" localhost:3000/data
 
 ## 3. Files behind the key
 
-With the default body parsing, uploaded files stream to storage *while the request is being read*, before your middleware gets a say. For uploads that must never touch storage without a key, take the raw stream instead and write it after the check:
+Uploaded files are stored while the request is being read, before any middleware runs. To refuse them earlier, check the key in [`uploads.validate`](/documentation/options#optionsuploads) too:
 
 ```js
-import server, { bucket } from "@server/next";
-
-const uploads = bucket.FS('./uploads');
-
-export default server()
-  .post('/upload/:name', { parser: 'stream' }, requireKey, async (ctx) => {
-    await uploads.file(ctx.url.params.name).write(ctx.body);
-    return 201;
-  });
+export default server({
+  uploads: { bucket: './uploads', validate: hasKey },
+})
+  .post('/files', requireKey, (ctx) => ctx.body.file);
 ```
 
-With [`parser: 'stream'`](/documentation/options#optionsparser), `ctx.body` is the unread request stream: nothing is processed until `requireKey` has passed, and the handler pipes it straight to the bucket without buffering.
+Without the key the answer is a `403`, and nothing is stored.
 
-## 4. Several clients (optional)
+## 4. One key per client
 
-To hand out one key per client, look the key up instead of comparing it, and put the client on `ctx.user` so routes know who's calling:
+To know who is calling, pass a function to [`auth`](/documentation/authentication#a-function) that finds the client of each key. What it returns is `ctx.user`:
 
 ```js
 const clients = new Map([
@@ -76,21 +72,23 @@ const clients = new Map([
   ['key-for-globex', { id: 'globex' }],
 ]);
 
-const requireKey = (ctx) => {
+const auth = (ctx) => {
   const [type, key] = String(ctx.headers.authorization || '').split(' ');
-  const client = type === 'Bearer' && clients.get(key);
-  if (!client) return 401;
-  ctx.user = client;
+  if (type === 'Bearer') return clients.get(key);
 };
 
-export default server()
-  .use(requireKey)
+const requireClient = (ctx) => {
+  if (!ctx.user) return 401;
+};
+
+export default server({ auth, rateLimit: '100/minute' })
+  .use(requireClient)
   .get('/data', (ctx) => db.data.list(ctx.user.id));
 ```
 
-Swap the `Map` for a [polystore](https://polystore.dev/) store to manage keys at runtime.
+`auth` runs before everything else, so [`rateLimit`](/documentation/options#optionsratelimit) counts each client apart by their `id`, and `uploads.validate` can check `ctx.user`.
 
 ## Next steps
 
-- Rate-limit per client with the key id from `ctx.user`.
-- For user-facing sessions (browsers, mobile apps), use the [`auth` option](/documentation/authentication) instead.
+- Keep the clients in your database, or in a [polystore](https://polystore.dev/) store, to add and remove keys without a deploy.
+- To sign in people instead of programs, see [Authentication](/documentation/authentication).

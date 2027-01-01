@@ -106,13 +106,13 @@ The handler now reads exactly as it would if you had built the login yourself, w
 
 You need a row to find, so create one the first time you see a `sub` you do not recognise. Supabase can also call a [database webhook](https://supabase.com/docs/guides/database/webhooks) on insert into `auth.users`, which keeps the two in step without a check on every request.
 
-Bear in mind this costs a query per request, since it runs whenever a handler reads `ctx.user`. Cache it if that matters, or keep using the claims on the routes that only need an id.
+Bear in mind this costs a query on every request that carries a token. Cache it if that matters, or keep using the claims if an id is all you need.
 
 ## 5. Why the audience is required
 
 One Supabase project serves your web app, your mobile app and anything else you build on it, and every one of those tokens is signed with the same key and carries the same issuer. If you checked only the signature, a token minted for a different application would sail through: it is genuinely signed and genuinely from that issuer, just not for you.
 
-The audience is the only claim that separates them, which is why it has no default and the app refuses to start without it. On Supabase specifically every token says `authenticated`, so the check is weaker than on a platform like Auth0 where each API has its own identifier. It still stops a token from another *project* being accepted, since that would fail on the issuer.
+The audience is the only claim that separates them, which is why it has no default and the app refuses to start without it. On Supabase every token says `authenticated`, so the check is weaker than on a platform like Auth0, where each API has its own identifier. A token from another *project* is still refused, because its issuer is different.
 
 ## Next steps
 

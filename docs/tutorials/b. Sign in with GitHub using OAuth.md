@@ -8,12 +8,12 @@ In GitHub, go to **Settings → Developer settings → OAuth Apps → New OAuth 
 
 ## 2. Configure the server
 
-There is no database to set up, so the credentials are the only configuration:
+There is no database to set up, so the credentials are the only configuration. Put them in a `.env` file, which Bun loads on its own and Node with `node --env-file=.env index.js`:
 
 ```bash
 GITHUB_CLIENT_ID=your-client-id
 GITHUB_CLIENT_SECRET=your-client-secret
-SECRETS=a-long-random-string  # signs the session cookie
+SECRETS=a-long-random-string
 ```
 
 ```js
@@ -28,7 +28,7 @@ export default server({ auth: 'cookie:github' })
   });
 ```
 
-In development that is all you need: the profile is signed into the cookie, so there is nothing to store and nothing to configure.
+Open the page and click the link: you go to GitHub and come back signed in. The profile is inside the cookie, signed with your `SECRETS`, so there is nothing to store.
 
 When you want your own user records, add two callbacks. `onLogin` stores whoever just logged in and returns the id the cookie points at; `getUser` turns that id back into the user on every request:
 
@@ -47,9 +47,7 @@ export default server({
 });
 ```
 
-No store to configure and no schema of ours: those two functions are the only places auth touches your data, so it works the same against Postgres, Redis, SQLite or anything else.
-
-Open the page and click the link: the OAuth flow runs and you come back signed in.
+Those two functions are the only places auth touches your data, so it works the same against Postgres, Redis, SQLite or anything else.
 
 ## 3. Protect a route
 

@@ -32,10 +32,11 @@ https://server-js.com/documentation#platforms
 | `bucket` | object | Re-export of [`bucket`](https://bucketjs.com): `bucket.FS()`, `.S3()`, `.R2()`, `.GCS()`, `.Azure()`, `.B2()`, `.Memory()` |
 | `status` `headers` `type` `cache` `download` `cookies` `send` `json` `file` `login` `redirect` `sse` | functions | Reply helpers, chainable. https://server-js.com/documentation/reply |
 
-Types are exported too: `Context`, `Options`, `RouteOptions`, `Settings`,
-`Middleware`, `UploadOptions`, `UploadedFile`, `UploadValidate`, `Bucket`,
-`BucketFile`, `SecurityOptions`, `CorsOptions`, `CacheOption`, `Parser`,
-`LogLevel`, `AuthMeta`, `AuthOption`.
+Types are exported too: `Context`, `ContextExtension`, `ContextTypes`,
+`SocketContext`, `Middleware`, `Method`, `Options`, `RouteOptions`,
+`SecurityOptions`, `UploadOptions`, `UploadedFile`, `Bucket`, `BucketFile`,
+`Cookie`, `RequestError`, `AuthConfig`, `AuthVerify`, `AuthUser`,
+`AuthProfile`, `AuthClaims`, `AuthMeta`.
 
 ## Server methods
 
@@ -178,14 +179,14 @@ Helpers, all chainable, terminal ones return a `Response`:
 |---|---|---|
 | `send(body?)` | terminal | https://server-js.com/documentation/reply#send |
 | `json(body)` | terminal | https://server-js.com/documentation/reply#json |
-| `file(path \| BucketFile)` | terminal | Streams it. https://server-js.com/documentation/reply#file |
+| `file(path \| BucketFile, { name, seek }?)` | terminal | Streams it. `name` is the filename when saved; `seek: ctx.headers` allows seeking and resuming. https://server-js.com/documentation/reply#file |
 | `redirect(path)` | terminal | `302` by default. https://server-js.com/documentation/reply#redirect |
 | `login(id, data?)` | chainable | Signs in from your own route, with `auth: { getUser }`. Sends the cookie, or `{ token }` with `token` and `jwt`, plus `data`. Only `.redirect(path)` can follow it. https://server-js.com/documentation/reply#login |
 | `sse(fn)` | terminal | Server-sent events: `send(data)` or `send(name, data)`, the returned function runs on disconnect. `sse((send, close) => {})` to end it with `close()`. https://server-js.com/documentation/reply#sse |
 | `status(code)` | chainable | https://server-js.com/documentation/reply#status |
 | `type(mime \| ext)` | chainable | https://server-js.com/documentation/reply#type |
-| `headers(obj)` | chainable | https://server-js.com/documentation/reply#headers |
-| `cookies(obj)` | chainable | https://server-js.com/documentation/reply#cookies |
+| `headers(name, value)` or `headers(obj)` | chainable | https://server-js.com/documentation/reply#headers |
+| `cookies(name, value)` or `cookies(obj)` | chainable | https://server-js.com/documentation/reply#cookies |
 | `cache(value)` | chainable | https://server-js.com/documentation/reply#cache |
 | `download(name?)` | chainable | `Content-Disposition: attachment`. Use it for untrusted uploads. https://server-js.com/documentation/reply#download |
 
@@ -199,7 +200,7 @@ returns a non-Response falls back to the built-in handler rather than escaping.
 https://server-js.com/documentation/errors
 
 Registered codes: `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `INVALID_URL`, `INVALID_PARAM`, `PATH_TRAVERSAL`,
-`INVALID_REQUEST`, `CROSS_SITE`, `RATE_LIMITED`, `VALIDATION_FAILED`, `BODY_TOO_LARGE`,
+`INVALID_REQUEST`, `CROSS_SITE`, `RATE_LIMITED`, `VALIDATION_FAILED`, `BODY_TOO_LARGE`, `BODY_INVALID_JSON`,
 `BODY_INVALID_MULTIPART`, `UPLOAD_NOT_CONFIGURED`, `UPLOAD_TOO_LARGE`,
 `UPLOAD_TOO_MANY_FILES`, `UPLOAD_TOO_SMALL`, `UPLOAD_NOT_ALLOWED`,
 `UPLOAD_TYPE_NOT_ALLOWED`, `AUTH_INVALID_TOKEN`, `AUTH_INVALID_HEADER`,

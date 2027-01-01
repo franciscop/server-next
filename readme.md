@@ -28,9 +28,9 @@ export default server({
   uploads,
   auth: {
     providers: ['github'],
-    onLogin: async (profile) => {
-      await redis.set(`user:${profile.id}`, JSON.stringify(profile));
-      return profile.id;
+    onLogin: async ({ id, name, email }) => {
+      await redis.set(`user:${id}`, JSON.stringify({ id, name, email }));
+      return id;
     },
     getUser: async (id) => JSON.parse(await redis.get(`user:${id}`)),
   },

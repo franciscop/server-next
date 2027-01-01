@@ -51,9 +51,7 @@ It arrives on the profile, once, at login. Nothing keeps it for you:
 
 Overwrite it on every sign-in rather than only creating it once: the old token may have been revoked, and the new one reflects whatever they approved this time.
 
-`encrypt` is yours, from your platform's KMS or AES-256-GCM with a key held outside the database.
-
-**Encrypt it at rest.** This is a live credential for somebody else's GitHub account, with whatever powers the scopes granted. A leaked database dump containing plaintext access tokens is materially worse than one containing password hashes, because these need no cracking. Use your platform's KMS, or a symmetric key kept outside the database.
+**Encrypt it at rest.** This is a live credential for somebody else's GitHub account, with whatever powers the scopes granted. A leaked database dump containing plaintext access tokens is materially worse than one containing password hashes, because these need no cracking. `encrypt` and `decrypt` are yours: use your platform's KMS, or AES-256-GCM with a key kept outside the database.
 
 Some providers also return `profile.refreshToken`, for when the access token is short-lived. Store it the same way, and treat it as more sensitive still, since it mints new access tokens.
 
@@ -87,15 +85,6 @@ The `403` covers a real case rather than being defensive: somebody who signed in
 A consent screen is a negotiation. GitHub lets people approve fewer scopes than you requested, and other providers do the same.
 
 The profile carries the access token, not the scopes it came with, so what you stored is what you asked for. Let the provider settle the difference: a call that needs `repo` and comes back `403` means the grant was narrower, and the fix is another trip through the login.
-
-```js
-  .get('/repos', async (ctx) => {
-    if (!ctx.user) return 401;
-    const stored = db.tokens.find(ctx.user.id);
-    if (!stored) return 403;   // signed in before you asked for the scope
-    // ...call the API, and treat its own 403 as "not granted"
-  })
-```
 
 Hiding a button someone cannot use is a better experience than letting them press it, so keep the failure visible in your UI rather than silently swallowing it.
 

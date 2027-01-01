@@ -594,7 +594,7 @@ import app from "./index.ts";
 const api = app.test();
 
 it("can create a new user", async () =&gt; {
-  const res = await api.post("/echo", { name: "Francisco" });
+  const res = await api.post("/users", { name: "Francisco" });
   expect(res.status).toBe(201);
   expect(await res.json()).toEqual({ name: "Francisco" });
 });</code></pre>

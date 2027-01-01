@@ -1,6 +1,6 @@
 # Real-time chat with WebSockets
 
-Build a tiny chat: every message a client sends is broadcast to everyone connected. Native WebSockets, no socket library on either end, the same on Node and Bun.
+Build a tiny chat: every message a client sends is broadcast to everyone connected. It uses native WebSockets, with no library on either end, and works the same on Node and Bun.
 
 ## 1. The socket handlers
 
@@ -31,8 +31,13 @@ Connect with the browser's standard `WebSocket`, no client library needed:
 <input id="msg" autofocus />
 <ul id="log"></ul>
 <script>
-  const ws = new WebSocket(`ws://${location.host}`);
-  ws.onmessage = (e) => (log.innerHTML += `<li>${e.data}</li>`);
+  // ws://, or wss:// when the page is on https://
+  const ws = new WebSocket(location.origin.replace('http', 'ws'));
+  ws.onmessage = (e) => {
+    const item = document.createElement('li');
+    item.textContent = e.data;
+    log.append(item);
+  };
   msg.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       ws.send(msg.value);
@@ -42,7 +47,7 @@ Connect with the browser's standard `WebSocket`, no client library needed:
 </script>
 ```
 
-Open two tabs and type: each message shows up in both.
+Open two tabs and type: each message shows up in both. `textContent` shows each message as plain text, so nobody can send HTML or a script to the others.
 
 ## 3. Only signed-in users (optional)
 

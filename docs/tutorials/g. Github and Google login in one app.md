@@ -22,8 +22,10 @@ This assumes a `users` table of your own with a unique email, which is what make
 
 ```sh
 SECRETS=a-long-random-string
-GITHUB_CLIENT_ID=...   GITHUB_CLIENT_SECRET=...
-GOOGLE_CLIENT_ID=...   GOOGLE_CLIENT_SECRET=...
+GITHUB_CLIENT_ID=...
+GITHUB_CLIENT_SECRET=...
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
 ```
 
 Each name mounts its own pair of routes, so the buttons are just links:
@@ -47,9 +49,7 @@ That is usually what people expect, and its absence is a common source of suppor
 
 ## 3. Record which ones are linked
 
-Merging silently is fine until someone asks which accounts are connected, or you want to offer "disconnect Google". For that, store the provider's own id as you go:
-
-Add a `github_id` and `google_id` column, then fill whichever one this login came through:
+Merging silently is fine until someone asks which accounts are connected, or you want to offer "disconnect Google". For that, store the provider's own id as well. Add a `github_id` and a `google_id` column, then fill whichever one this login came through:
 
 ```js
   onLogin: (profile) => {
@@ -74,11 +74,20 @@ Which provider signed someone in belongs to the login, not to the person, so it 
 
 The distinction matters once accounts are linked: "this person" has both GitHub and Google attached, while "this session" came in through exactly one of them. Storing the provider on the user row would be answering the wrong question.
 
-## 5. The caveat that matters
+## 5. Only merge verified emails
 
-Merging on email means trusting the provider to have verified that the address belongs to the person signing in. GitHub and Google both do: they only hand back addresses they have confirmed, and GitHub only returns a private one after checking it.
+Merging on email means trusting the provider to have checked that the address belongs to the person signing in. GitHub and Google both do. With a provider that does not, someone could sign up there with **your** address and land in your account.
 
-That assumption is what makes this safe, and it is worth understanding because it does not hold universally. If you add a provider that returns unverified emails, someone could sign up there with **your** address and be merged straight into your account. Before adding one, check what its profile promises, look for its own verification flag in `profile.raw`, or key accounts on `profile.provider` plus `profile.id` and make linking an explicit action in account settings, confirmed by an email you send yourself.
+`profile.emailVerified` is `true` only when the provider vouches for the address, so check it before merging:
+
+```js
+  onLogin: (profile) => {
+    if (!profile.emailVerified) throw new ServerError('EMAIL_NOT_VERIFIED', 403);
+    return db.users.upsertByEmail(profile).id;
+  },
+```
+
+Import `ServerError` from `@server/next`. The visitor lands on [`redirect.error`](/documentation/authentication#redirect) with `?error=EMAIL_NOT_VERIFIED`, where you can tell them to use another button.
 
 ## Next steps
 

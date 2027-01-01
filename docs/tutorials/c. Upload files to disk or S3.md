@@ -34,11 +34,11 @@ export default server({
   .post('/avatar', (ctx) => ({ path: ctx.body.avatar.path }));
 ```
 
-An oversized or wrong-type file is rejected automatically, the handler never runs.
+A file that is too big or of another type is refused, and the handler never runs.
 
 ## 3. Serve it back
 
-Build the bucket yourself and pass it as `uploads`, so your routes can read from it too. Return a stored file and it streams back with the right `Content-Type`. Guard it however you like first, an auth check, an ownership check:
+Build the bucket yourself and pass it as `uploads`, so your routes can read from it too. Return a stored file and it streams back with the right `Content-Type`. Add your own checks before it, like who is asking:
 
 ```js
 import server, { bucket } from "@server/next";
@@ -57,5 +57,5 @@ A missing file returns `404` for you. See [Serving stored files](/documentation#
 ## Next steps
 
 - Store files in an S3-compatible [bucket](/documentation#file-handling) for production.
-- Accept several files by repeating the field name, `ctx.body.photos` becomes an array.
+- Accept several files by repeating the field name: `ctx.body.photos` becomes an array.
 - Give each kind of file its own destination and limits with [per-route `uploads`](/documentation#per-route-destinations), like `.post('/video', { uploads: videos }, ...)`.
