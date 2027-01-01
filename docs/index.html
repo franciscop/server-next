@@ -232,10 +232,13 @@
     <pre><code class="language-js">import server from "@server/next";
 import { Books } from "./db.js"; // Your own DB/ORM/etc
 
-export default server()
+const auth = "cookie:github";
+const uploads = { bucket: "./uploads", maxFileSize: "5mb" };
+
+export default server({ auth, uploads, rateLimit: "100/min" })
+  .get("/me", ctx =&gt; ctx.user || 401)
   .get("/books", () =&gt; Books.list())
-  .post("/books", ctx =&gt; Books.create(ctx.body))
-  .delete("/books/:id", ctx =&gt; Books.del(ctx.url.params.id));</code></pre>
+  .post("/books", ctx =&gt; Books.create(ctx.body));</code></pre>
   </div>
 </section>
 
@@ -424,6 +427,28 @@ export default server({ auth: "cookie:github" })
 
 <section class="row">
   <div class="content">
+    <h2>WebSockets</h2>
+    <p>
+      Handle WebSocket events with the same routing API. Reply to a single
+      client with <code>ctx.socket</code>, or broadcast to every connection with
+      <code>ctx.sockets</code>.
+    </p>
+    <a class="button ghost" href="/documentation#websockets"
+      >Read more &rarr;</a
+    >
+  </div>
+  <div>
+    <pre><code class="language-js">server()
+  .get("/", () =&gt; file("./index.html"))
+  .socket("message", ctx =&gt; {
+    ctx.socket.send(`You said: ${ctx.body}`);
+    ctx.sockets.forEach(s =&gt; s.send(ctx.body));
+  });</code></pre>
+  </div>
+</section>
+
+<section class="row">
+  <div class="content">
     <h2>JSX rendering</h2>
     <p>
       On Bun you can return JSX from a route and it is sent as HTML. It is
@@ -473,27 +498,33 @@ export default server()
 
 <section class="row">
   <div class="content">
-    <h2>Typed parameters</h2>
+    <h2>Schemas</h2>
     <p>
-      Route parameters are read straight from the URL and typed for you, so
-      mistakes are caught as you type.
+      Write one schema with Zod, Valibot or ArkType, and the data is validated before
+      your code runs, with <code>ctx.body</code> typed from it.
     </p>
     <p>
-      Add a format like <code>:id(number)</code> and the value arrives as a
-      <code>number</code>, and mark optional segments with <code>?</code>.
+      The same schema goes in your OpenAPI spec, so the documentation of your API is
+      always up to date.
     </p>
-    <a class="button ghost" href="/documentation/router#parameters"
+    <a class="button ghost" href="/documentation/router#schema-validation"
       >Read more &rarr;</a
     >
   </div>
   <div>
-    <pre><code class="language-js">server()
-  // ctx.url.params.name is a string
-  .get("/user/:name", ...)
-  // ctx.url.params.id is a number
-  .get("/books/:id(number)", ...)
-  // ctx.url.params.cId is optional
-  .get("/books/:id/comments/:cId?", ...);</code></pre>
+    <pre><code class="language-js">import server from "@server/next";
+import { z } from "zod";
+
+const Book = z.object({
+  title: z.string(),
+  year: z.number(),
+});
+
+// The spec is in /openapi.json
+export default server({ openapi: true })
+  .post("/books", { body: Book }, ctx =&gt; {
+    return Books.create(ctx.body);
+  });</code></pre>
   </div>
 </section>
 
@@ -528,47 +559,56 @@ export default server()
 
 <section class="row">
   <div class="content">
-    <h2>WebSockets</h2>
+    <h2>Made for your LLM</h2>
     <p>
-      Handle WebSocket events with the same routing API. Reply to a single
-      client with <code>ctx.socket</code>, or broadcast to every connection with
-      <code>ctx.sockets</code>.
+      There is little code to write, and little for you to review. Everything is in one
+      package, and the whole API fits in a single <a href="/llms.txt">llms.txt</a>.
     </p>
-    <a class="button ghost" href="/documentation#websockets"
+    <p>
+      A wrong option stops the server with the valid ones, and errors say how to fix
+      them, so your LLM can correct its own mistakes.
+    </p>
+    <a class="button ghost" href="/documentation/errors"
       >Read more &rarr;</a
     >
   </div>
   <div>
-    <pre><code class="language-js">server()
-  .get("/", () =&gt; file("./index.html"))
-  .socket("message", ctx =&gt; {
-    ctx.socket.send(`You said: ${ctx.body}`);
-    ctx.sockets.forEach(s =&gt; s.send(ctx.body));
-  });</code></pre>
+    <pre><code class="language-js">// A small mistake...
+export default server({ upload: "./uploads" });
+
+// ...is explained as soon as it starts:
+// Unknown option `upload` in `server()`.
+// Use `auth`, `cache`, `cors`, ... `uploads`.</code></pre>
   </div>
 </section>
 
 <section class="row">
   <div class="content">
-    <h2>Simple responses</h2>
+    <h2>Secure by default</h2>
     <p>
-      Return a string, object, status code, file or stream from any route
-      handler.
+      Forms from other sites are refused, the security headers are set, the size of
+      bodies and files is limited, and paths like <code>../.env</code> are blocked.
     </p>
     <p>
-      Server JS infers the response, content type and headers, so handlers just
-      return data.
+      All of that is on with no options. Change only what you need, and add a rate
+      limit in one line.
     </p>
-    <a class="button ghost" href="/documentation/reply">Read more &rarr;</a>
+    <a class="button ghost" href="/documentation/options#optionssecurity"
+      >Read more &rarr;</a
+    >
   </div>
   <div>
-    <pre><code class="language-js">import server, { file } from "@server/next";
+    <pre><code class="language-js">// Already protected
+export default server();
 
-server()
-  .get("/text", () =&gt; "Hello")
-  .get("/json", () =&gt; ({ ok: true }))
-  .get("/gone", () =&gt; 404)
-  .get("/file", () =&gt; file("./a.pdf"));</code></pre>
+// Make it stricter
+export default server({
+  rateLimit: "100/minute",
+  security: {
+    csp: "default-src 'self'",
+    maxBodySize: "100kb",
+  },
+});</code></pre>
   </div>
 </section>
 
