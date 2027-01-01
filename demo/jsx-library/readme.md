@@ -30,7 +30,7 @@ and `react/jsx-runtime` resolves through its exports to Server's runtime:
 
 ```json
 "dependencies": {
-  "react": "npm:@server/next"
+  "react": "npm:server"
 }
 ```
 

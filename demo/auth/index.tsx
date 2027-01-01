@@ -1,4 +1,4 @@
-import server, { Context, redirect } from "@server/next";
+import server, { Context, redirect } from "server";
 import { AccountPage, LoginPage } from "./App";
 
 // Every provider this demo supports, in display order. All but GitHub speak

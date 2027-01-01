@@ -1,4 +1,4 @@
-import { Provider } from "@server/next";
+import { Provider } from "server";
 
 const css = `
   * { box-sizing: border-box; }

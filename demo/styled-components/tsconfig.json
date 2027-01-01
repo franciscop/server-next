@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "jsx": "react-jsx",
-    "jsxImportSource": "@server/next",
+    "jsxImportSource": "server",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "target": "ESNext",

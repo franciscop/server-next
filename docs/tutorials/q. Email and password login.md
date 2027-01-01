@@ -34,7 +34,7 @@ This works in Node.js and Bun with nothing to install. In Bun you can use `Bun.p
 `login()` puts the id of the user in a signed cookie, and `getUser` turns that id back into your user on every request:
 
 ```js
-import server, { login, status } from "@server/next";
+import server, { login, status } from "server";
 import { z } from "zod";
 import { hash, verify } from "./password.js";
 

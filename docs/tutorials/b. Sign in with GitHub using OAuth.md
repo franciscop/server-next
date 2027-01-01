@@ -17,7 +17,7 @@ SECRETS=a-long-random-string
 ```
 
 ```js
-import server, { type } from "@server/next";
+import server, { type } from "server";
 
 const link = '<a href="/auth/login/github">Sign in with GitHub</a>';
 
@@ -33,7 +33,7 @@ Open the page and click the link: you go to GitHub and come back signed in. The 
 When you want your own user records, add two callbacks. `onLogin` stores whoever just logged in and returns the id the cookie points at; `getUser` turns that id back into the user on every request:
 
 ```js
-import server from "@server/next";
+import server from "server";
 import db from "./db.js";
 
 export default server({

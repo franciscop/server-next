@@ -8,7 +8,7 @@
   "license": "MIT",
   "description": "Component-scoped CSS in ~200 lines, with no dependencies",
   "dependencies": {
-    "@server/next": "file:../../"
+    "server": "file:../../"
   },
   "scripts": {
     "dev": "bun --hot .",

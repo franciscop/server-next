@@ -7,7 +7,7 @@ Protect a machine-to-machine API with a secret key that each caller sends in a h
 Compare the `Authorization` header against a key from the environment. Read it once at startup and throw if it's missing, so a misconfigured deploy fails at boot instead of running unprotected:
 
 ```js
-import server from "@server/next";
+import server from "server";
 
 // API_KEY=a-long-random-string in the environment
 const API_KEY = process.env.API_KEY;

@@ -5,7 +5,7 @@ Offering one provider is a decision you make for your users; offering two is a d
 ## 1. Name them
 
 ```js
-import server from "@server/next";
+import server from "server";
 import db from "./db.js";
 
 const auth = {
@@ -87,7 +87,7 @@ Merging on email means trusting the provider to have checked that the address be
   },
 ```
 
-Import `ServerError` from `@server/next`. The visitor lands on [`redirect.error`](/documentation/authentication#redirect) with `?error=EMAIL_NOT_VERIFIED`, where you can tell them to use another button.
+Import `ServerError` from `server`. The visitor lands on [`redirect.error`](/documentation/authentication#redirect) with `?error=EMAIL_NOT_VERIFIED`, where you can tell them to use another button.
 
 ## Next steps
 

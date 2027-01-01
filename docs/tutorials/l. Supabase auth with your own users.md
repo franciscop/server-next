@@ -7,7 +7,7 @@ This is the opposite arrangement to [signing in with GitHub](/tutorials/b-sign-i
 ## 1. Verify the token
 
 ```js
-import server from "@server/next";
+import server from "server";
 
 export default server({ auth: 'jwt:supabase' })
   .get('/api/me', (ctx) => ctx.user ?? 401);

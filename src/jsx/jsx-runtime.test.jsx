@@ -540,7 +540,7 @@ describe("forwardRef-like components", () => {
 
 describe("React element interop", () => {
   // Simulate a component built with React's jsx runtime, which returns plain
-  // objects { type, props } instead of @server/next functions
+  // objects { type, props } instead of our functions
   const reactEl = (type, props = {}) => ({ type, props });
 
   it("renders a React element returned from a function component", () => {

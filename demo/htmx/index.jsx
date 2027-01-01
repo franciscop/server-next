@@ -1,4 +1,4 @@
-import server, { file } from "@server/next";
+import server, { file } from "server";
 
 export default server()
   .get("/", () => file("index.html"))

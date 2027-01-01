@@ -7,7 +7,7 @@ The thing that carries that permission is the **access token**, handed over once
 ## 1. Ask for the scope
 
 ```js
-import server from "@server/next";
+import server from "server";
 
 const SCOPES = ['repo', 'read:user'];
 

@@ -1,13 +1,17 @@
-# Server JS (`@server/next`)
+# Server JS (`server`)
 
 > HTTP server for Node, Bun, Cloudflare Workers and Netlify. One default
 > export, a chainable router, and a `ctx` object. Handlers return values, not
 > `res.send()`. Full docs: https://server-js.com/documentation
 
+This is version 2, a rewrite of `server` 1.x with a different API: there is no
+`server.router`, `ctx.data` or `ctx.req`.
+https://server-js.com/documentation#migration-from-1x
+
 ## Entry
 
 ```js
-import server from "@server/next";
+import server from "server";
 
 export default server(options)
   .get('/', (ctx) => 'hello')

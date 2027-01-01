@@ -1,4 +1,4 @@
-import server from "@server/next";
+import server from "server";
 import styled, { global, Styles } from "./lib";
 
 // Rules that cannot belong to a class: element defaults, @font-face

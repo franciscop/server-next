@@ -9,7 +9,7 @@ This uses SQLite through Bun because it needs no server to run, but the shape is
 ## 1. The two callbacks
 
 ```js
-import server, { ServerError } from "@server/next";
+import server, { ServerError } from "server";
 import db from "./db.js";
 
 const auth = {

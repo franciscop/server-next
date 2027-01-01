@@ -210,7 +210,7 @@ export type BunEnv = Record<string, string> & {
 
 // Augment this to type the fields your own middleware puts on `ctx`:
 //
-//   declare module "@server/next" {
+//   declare module "server" {
 //     interface ContextExtension { project?: Project }
 //   }
 //

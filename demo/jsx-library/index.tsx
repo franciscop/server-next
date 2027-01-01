@@ -3,7 +3,7 @@ import Markdown from "llmrender";
 
 // `llmrender` is a real third-party React library, published as compiled JS
 // that imports "react/jsx-runtime". This app's package.json aliases `react` to
-// `@server/next`, so those imports resolve to Server's JSX runtime and its
+// `server`, so those imports resolve to Server's JSX runtime and its
 // components render as HTML here, with no React installed.
 
 const DOC = `

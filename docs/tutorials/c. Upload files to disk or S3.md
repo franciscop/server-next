@@ -7,7 +7,7 @@ Build an avatar endpoint: accept an image, validate its size and type, store it,
 Point [`uploads`](/documentation/options#optionsuploads) at a folder, and file fields on a multipart form land on `ctx.body`:
 
 ```js
-import server from "@server/next";
+import server from "server";
 
 export default server({ uploads: './uploads' })
   .post('/avatar', (ctx) => {
@@ -41,7 +41,7 @@ A file that is too big or of another type is refused, and the handler never runs
 Build the bucket yourself and pass it as `uploads`, so your routes can read from it too. Return a stored file and it streams back with the right `Content-Type`. Add your own checks before it, like who is asking:
 
 ```js
-import server, { bucket } from "@server/next";
+import server, { bucket } from "server";
 
 const uploads = bucket.FS('./uploads');
 

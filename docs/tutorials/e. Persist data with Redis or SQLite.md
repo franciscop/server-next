@@ -7,7 +7,7 @@ The [REST API tutorial](/tutorials/a-build-a-rest-api-with-javascript) kept note
 Install [polystore](https://polystore.dev/) (`npm install polystore`) and back it with a `Map` in development:
 
 ```js
-import server, { status } from "@server/next";
+import server, { status } from "server";
 import kv from "polystore";
 
 const notes = kv(new Map());

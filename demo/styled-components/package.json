@@ -6,7 +6,7 @@
   "license": "MIT",
   "description": "Demo using styled-components with server-side rendering",
   "dependencies": {
-    "@server/next": "file:../../",
+    "server": "file:../../",
     "styled-components": "^6"
   },
   "scripts": {

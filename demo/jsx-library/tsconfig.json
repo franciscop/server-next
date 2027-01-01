@@ -2,7 +2,7 @@
   "compilerOptions": {
     // JSX, as in every other demo
     "jsx": "react-jsx",
-    "jsxImportSource": "@server/next",
+    "jsxImportSource": "server",
 
     // The library alias: types only, the runtime one lives in package.json
     "paths": { "react": ["./types/react.d.ts"] },

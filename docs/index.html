@@ -215,7 +215,7 @@
       A modern JavaScript server with the essentials built in: routing,
       authentication, uploads, WebSockets and testing.
     </p>
-    <div class="install"><code>npm install @server/next</code></div>
+    <div class="install"><code>npm install server</code></div>
     <div class="buttons">
       <a class="button" href="/documentation#getting-started"
         >Getting Started</a
@@ -229,7 +229,7 @@
     </div>
   </div>
   <div>
-    <pre><code class="language-js">import server from "@server/next";
+    <pre><code class="language-js">import server from "server";
 import { Books } from "./db.js"; // Your own DB/ORM/etc
 
 const uploads = { bucket: "./uploads", maxFileSize: "5mb" };
@@ -387,7 +387,7 @@ export default server({ auth: "cookie:github", uploads })
     >
   </div>
   <div>
-    <pre><code class="language-js">import server from "@server/next";
+    <pre><code class="language-js">import server from "server";
 
 export default server({ auth: "cookie:github" })
   .get("/me", ctx =&gt; {
@@ -485,7 +485,7 @@ export default server({ auth: "cookie:github" })
     <a class="button ghost" href="/documentation#htmx">Read more &rarr;</a>
   </div>
   <div>
-    <pre><code class="language-js">import server, { file } from "@server/next";
+    <pre><code class="language-js">import server, { file } from "server";
 
 export default server()
   .get("/", () =&gt; file("index.html"))
@@ -511,7 +511,7 @@ export default server()
     >
   </div>
   <div>
-    <pre><code class="language-js">import server from "@server/next";
+    <pre><code class="language-js">import server from "server";
 import { z } from "zod";
 
 const Book = z.object({
@@ -521,9 +521,7 @@ const Book = z.object({
 
 // The spec is in /openapi.json
 export default server({ openapi: true })
-  .post("/books", { body: Book }, ctx =&gt; {
-    return Books.create(ctx.body);
-  });</code></pre>
+  .post("/books", { body: Book }, ctx =&gt; Books.add(ctx.body));</code></pre>
   </div>
 </section>
 

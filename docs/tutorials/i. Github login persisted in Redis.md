@@ -32,7 +32,7 @@ Swapping `createClient(...)` for `new Map()` gives you an in-memory version for 
 A relational database can find a row by email through an index. Redis cannot: it looks things up by key and nothing else. So the email gets its own key pointing at the id, and the id points at the record.
 
 ```js
-import server from "@server/next";
+import server from "server";
 import { users, byEmail } from "./db.js";
 
 const auth = {

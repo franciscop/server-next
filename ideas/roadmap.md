@@ -1,12 +1,12 @@
-# Roadmap to 1.0
+# Roadmap to 2.0
 
-Step 4 is needed for 1.0. Sizes: S, M, L.
+Step 4 is needed for 2.0. Sizes: S, M, L.
 
 ## 4. Release
 
-- [ ] **Release candidate.** Run it in real sites on Bun and Node, with a real storage provider, before 1.0.
+- [ ] **Release candidate.** Run it in real sites on Bun and Node, with a real storage provider, before 2.0.
 
-## After 1.0
+## After 2.0
 
 These add to the API or fix details, so they can wait.
 

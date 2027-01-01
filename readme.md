@@ -1,13 +1,13 @@
-# Server JS [![npm install @server/next](https://img.shields.io/badge/npm%20install-%40server%2Fnext-blue.svg)](https://www.npmjs.com/package/@server/next) [![tests](https://github.com/franciscop/server-next/workflows/tests/badge.svg)](https://github.com/franciscop/server-next/actions)
+# Server JS [![npm install server](https://img.shields.io/badge/npm%20install-server-blue.svg)](https://www.npmjs.com/package/server) [![tests](https://github.com/franciscop/server-next/workflows/tests/badge.svg)](https://github.com/franciscop/server-next/actions)
 
 A modern web server for Bun and Node, with routing, authentication, uploads, WebSockets and testing built in.
 
 ```bash
-npm install @server/next
+npm install server
 ```
 
 ```js
-import server from "@server/next";
+import server from "server";
 
 export default server({ uploads: './uploads' })
   .get('/', () => 'Hello world')
@@ -18,7 +18,7 @@ export default server({ uploads: './uploads' })
 File storage comes included, so `uploads` takes a folder path or any bucket. Auth stores nothing of its own: two callbacks put the user wherever you already keep data.
 
 ```js
-import server, { bucket } from "@server/next";
+import server, { bucket } from "server";
 import { createClient } from "redis";
 
 const redis = await createClient({ url }).connect();

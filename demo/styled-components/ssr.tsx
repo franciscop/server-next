@@ -1,4 +1,4 @@
-import { jsx } from "@server/next/jsx-runtime";
+import { jsx } from "server/jsx-runtime";
 import styledBase, { type ServerStyleSheet } from "styled-components";
 
 type Props = Record<string, unknown> & {

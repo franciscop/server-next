@@ -5,7 +5,7 @@
     "moduleResolution": "bundler",
     "lib": ["ES2022", "DOM"],
     "jsx": "react-jsx",
-    "jsxImportSource": "@server/next",
+    "jsxImportSource": "server",
     "types": ["bun"],
     "allowImportingTsExtensions": true,
     "strict": true,
